@@ -21,6 +21,7 @@ import {
   formatUsageDuration,
   formatDateTime,
   formatRelativeTime,
+  isMobileDeviceType,
   USER_DEVICES_SETUP_SQL,
 } from '../services/deviceTrackerService';
 import { triggerHaptic } from '../utils/haptics';
@@ -48,8 +49,15 @@ export const UserDevicesModal: React.FC<UserDevicesModalProps> = ({ isOpen, onCl
     const interval = setInterval(() => {
       refreshUserDevices();
     }, 5000);
-    return () => clearInterval(interval);
-  }, [isOpen, refreshUserDevices]);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isOpen, refreshUserDevices, onClose]);
 
   // Copy IP helper
   const handleCopyIp = async (ip: string) => {
@@ -70,8 +78,8 @@ export const UserDevicesModal: React.FC<UserDevicesModalProps> = ({ isOpen, onCl
       // Type filter
       if (filterType === 'ONLINE' && !d.is_online) return false;
       if (filterType === 'OFFLINE' && d.is_online) return false;
-      if (filterType === 'MOBILE' && !d.device_type.includes('Mobile') && !d.device_type.includes('iPhone') && !d.device_type.includes('Android')) return false;
-      if (filterType === 'DESKTOP' && (d.device_type.includes('Mobile') || d.device_type.includes('Tablette'))) return false;
+      if (filterType === 'MOBILE' && !isMobileDeviceType(d.device_type)) return false;
+      if (filterType === 'DESKTOP' && isMobileDeviceType(d.device_type)) return false;
 
       // Text search
       if (!searchQuery.trim()) return true;
@@ -307,10 +315,7 @@ ORDER BY last_active_at DESC;`;
                 </thead>
                 <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
                   {filteredDevices.map((device) => {
-                    const isMobile =
-                      device.device_type.includes('Mobile') ||
-                      device.device_type.includes('iPhone') ||
-                      device.device_type.includes('Android');
+                    const isMobile = isMobileDeviceType(device.device_type);
 
                     return (
                       <tr

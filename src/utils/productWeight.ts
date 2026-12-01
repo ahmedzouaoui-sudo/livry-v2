@@ -23,12 +23,14 @@ export function extractProductUnitInfo(productName: string): ProductUnitInfo {
   const gramMatch = name.match(/(\d+)\s*g\b/);
   if (gramMatch) {
     const val = parseInt(gramMatch[1], 10);
-    return {
-      type: 'weight',
-      baseValue: val,
-      unit: 'g',
-      label: `${val}g`,
-    };
+    if (val > 0) {
+      return {
+        type: 'weight',
+        baseValue: val,
+        unit: 'g',
+        label: `${val}g`,
+      };
+    }
   }
 
   // Check for kilograms: e.g. "1,25kg", "1.5kg", "1kg", "2kg", "3,5kg", "8kg"
@@ -36,12 +38,14 @@ export function extractProductUnitInfo(productName: string): ProductUnitInfo {
   if (kgMatch && name.includes('kg')) {
     const rawVal = parseFloat(kgMatch[1].replace(',', '.'));
     const grams = Math.round(rawVal * 1000);
-    return {
-      type: 'weight',
-      baseValue: grams,
-      unit: grams >= 1000 ? 'kg' : 'g',
-      label: rawVal === 1 ? '1 Kg' : `${rawVal} Kg`,
-    };
+    if (grams > 0) {
+      return {
+        type: 'weight',
+        baseValue: grams,
+        unit: grams >= 1000 ? 'kg' : 'g',
+        label: rawVal === 1 ? '1 Kg' : `${rawVal} Kg`,
+      };
+    }
   }
 
   // Check for "au kg" or "le kg" or "/ kg"
@@ -58,12 +62,14 @@ export function extractProductUnitInfo(productName: string): ProductUnitInfo {
   const multiPieceMatch = name.match(/x\s*(\d+)|(\d+)\s*unités/);
   if (multiPieceMatch) {
     const count = parseInt(multiPieceMatch[1] || multiPieceMatch[2], 10);
-    return {
-      type: 'piece',
-      baseValue: count,
-      unit: 'pièce',
-      label: `${count} pièces`,
-    };
+    if (count > 0) {
+      return {
+        type: 'piece',
+        baseValue: count,
+        unit: 'pièce',
+        label: `${count} pièces`,
+      };
+    }
   }
 
   // Default to 1 piece

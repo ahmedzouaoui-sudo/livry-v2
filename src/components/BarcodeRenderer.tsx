@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import { Copy, Check, Maximize2, Minimize2, Smartphone, ScanLine } from 'lucide-react';
 import { encodeEan13, encodeEan8, formatBarcodeDigits } from '../utils/barcode';
 import { triggerHaptic } from '../utils/haptics';
@@ -16,7 +16,7 @@ interface BarcodeRendererProps {
 
 export const BarcodeRenderer: React.FC<BarcodeRendererProps> = ({
   code,
-  format = code.length <= 8 ? 'EAN-8' : 'EAN-13',
+  format,
   height = 95,
   barWidth = 2.4,
   showText = true,
@@ -27,8 +27,22 @@ export const BarcodeRenderer: React.FC<BarcodeRendererProps> = ({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Encode
-  const isEan8 = format === 'EAN-8' || code.length === 8;
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setIsFullscreen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [isFullscreen]);
+
+  // Encode using stripped digit length so stray whitespace never shifts EAN-8 to EAN-13
+  const cleanDigits = code.replace(/\D/g, '');
+  const resolvedFormat = format || (cleanDigits.length <= 8 ? 'EAN-8' : 'EAN-13');
+  const isEan8 = resolvedFormat === 'EAN-8' || cleanDigits.length === 8;
   const ean13Data = !isEan8 ? encodeEan13(code) : null;
   const ean8Data = isEan8 ? encodeEan8(code) : null;
   const modules = ean8Data ? ean8Data.modules : ean13Data!.modules;
@@ -65,12 +79,12 @@ export const BarcodeRenderer: React.FC<BarcodeRendererProps> = ({
       ref={containerRef}
       className={`relative flex flex-col items-center bg-white p-3 sm:p-4 rounded-[16px] border border-gray-200 shadow-inner select-none ${
         isFullscreen
-          ? 'fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-white/98 backdrop-blur-md pb-safe'
+          ? 'fixed inset-0 z-50 flex flex-col items-center justify-start sm:justify-center overflow-y-auto p-4 sm:p-6 bg-white/98 backdrop-blur-md pb-safe rounded-none border-none'
           : ''
       } ${className}`}
     >
       {/* Top action buttons (right-aligned, no title) */}
-      <div className="w-full flex justify-end items-center mb-1 px-0.5">
+      <div className={`w-full flex justify-end items-center mb-1 px-0.5 ${isFullscreen ? 'mt-auto max-w-md' : ''}`}>
         <div className="flex items-center gap-1.5">
           <button
             type="button"

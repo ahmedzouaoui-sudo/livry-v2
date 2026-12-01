@@ -1206,6 +1206,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!target) return;
       const updated = { ...target, isEnabled: !target.isEnabled };
       setProducts((prev) => prev.map((p) => (p.id === id ? updated : p)));
+      setSelectedProduct((prevSel) => (prevSel && prevSel.id === id ? updated : prevSel));
       const res = await upsertProductInSupabase(updated);
       if (!res.success && res.error) {
         showToast(`⚠️ Sauvegarde locale OK mais erreur Supabase : ${res.error}`);
@@ -1234,6 +1235,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
 
       setProducts((prevList) => prevList.map((p) => (p.id === updated.id ? updated : p)));
+      setSelectedProduct((prevSel) => (prevSel && prevSel.id === updated.id ? updated : prevSel));
       const res = await upsertProductInSupabase(updated);
       if (!res.success && res.error) {
         showToast(`⚠️ Modifié localement · Erreur sync Supabase : ${res.error}`);
@@ -1527,6 +1529,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     intentionalClearUntilRef.current = Date.now() + 120000;
     setProducts([]);
+    setSelectedProduct(null);
     localStorage.setItem(STORAGE_KEY_PRODUCTS, JSON.stringify([]));
     await deleteAllProductsFromSupabase();
     logAppEvent({

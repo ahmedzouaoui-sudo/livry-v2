@@ -70,25 +70,42 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   // Direct In-Place Edit Modal & Quick Delete state
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [confirmDeleteInline, setConfirmDeleteInline] = useState(false);
+  const deleteTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Admin auth modal (for quick unlock directly from product page)
   const [isPinModalOpen, setIsPinModalOpen] = useState(false);
 
+  const unitInfo = useMemo(() => extractProductUnitInfo(product.name), [product.name]);
+  const [multiplier, setMultiplier] = useState<number>(initialQuantity || 1);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [product.id, product.imageUrl]);
+
   useEffect(() => {
     setSelectedVariantIndex(0);
     setConfirmDeleteInline(false);
-  }, [product.id]);
+    setMultiplier(initialQuantity || 1);
+  }, [product.id, initialQuantity]);
 
   useEffect(() => {
     const originalOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
       document.body.style.overflow = originalOverflow;
+      if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
     };
   }, []);
 
-  const unitInfo = useMemo(() => extractProductUnitInfo(product.name), [product.name]);
-  const [multiplier, setMultiplier] = useState<number>(initialQuantity || 1);
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isEditModalOpen && !isPinModalOpen) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isEditModalOpen, isPinModalOpen, onClose]);
 
   const deptConfig = DEPARTMENT_CONFIGS[product.department] || DEPARTMENT_CONFIGS['Fruits et légumes'];
   const rawVariants = useMemo(
@@ -533,9 +550,11 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   if (!confirmDeleteInline) {
                     triggerHaptic('warning');
                     setConfirmDeleteInline(true);
-                    setTimeout(() => setConfirmDeleteInline(false), 4000);
+                    if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
+                    deleteTimerRef.current = setTimeout(() => setConfirmDeleteInline(false), 4000);
                     return;
                   }
+                  if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
                   triggerHaptic('warning');
                   await deleteProduct(product.id);
                   showToast(`🗑️ "${product.name}" supprimé.`);

@@ -29,11 +29,24 @@ export const ProductListScreen: React.FC<ProductListScreenProps> = ({
   const { role, setActiveTab, barcodeVotes, noCodeSettings, openSuggestForProduct, deleteProduct, showToast } = useApp();
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [failedImgMap, setFailedImgMap] = useState<Record<number, string>>({});
   const [visibleCount, setVisibleCount] = useState(60);
+  const deleteTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  React.useEffect(() => {
+    setSelectedCategory('ALL');
+    setConfirmDeleteId(null);
+  }, [selectedDepartment]);
 
   React.useEffect(() => {
     setVisibleCount(60);
   }, [selectedDepartment, selectedCategory]);
+
+  React.useEffect(() => {
+    return () => {
+      if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
+    };
+  }, []);
 
   const deptConfig = selectedDepartment
     ? DEPARTMENT_CONFIGS[selectedDepartment]
@@ -186,11 +199,13 @@ export const ProductListScreen: React.FC<ProductListScreenProps> = ({
                           if (confirmDeleteId !== product.id) {
                             triggerHaptic('warning');
                             setConfirmDeleteId(product.id);
-                            setTimeout(() => {
+                            if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
+                            deleteTimerRef.current = setTimeout(() => {
                               setConfirmDeleteId((prev) => (prev === product.id ? null : prev));
                             }, 3500);
                             return;
                           }
+                          if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
                           setConfirmDeleteId(null);
                           triggerHaptic('warning');
                           await deleteProduct(product.id);
@@ -212,13 +227,16 @@ export const ProductListScreen: React.FC<ProductListScreenProps> = ({
                       </button>
                     </div>
                   )}
-                  {product.imageUrl ? (
+                  {product.imageUrl && failedImgMap[product.id] !== product.imageUrl ? (
                     <img
                       src={product.imageUrl}
                       alt={product.name}
                       loading="lazy"
                       decoding="async"
                       referrerPolicy="no-referrer"
+                      onError={() =>
+                        setFailedImgMap((prev) => ({ ...prev, [product.id]: product.imageUrl || '' }))
+                      }
                       className="w-full h-full object-contain"
                     />
                   ) : (

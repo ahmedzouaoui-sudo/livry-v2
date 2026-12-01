@@ -212,8 +212,52 @@ export const AdminDashboard: React.FC = () => {
   const [extractorMode, setExtractorMode] = useState<'html' | 'csv'>('html');
   const [copiedAlterSql, setCopiedAlterSql] = useState(false);
   const [cloudAction, setCloudAction] = useState<'idle' | 'push' | 'pull'>('idle');
+  const [failedImgMap, setFailedImgMap] = useState<Record<string, string>>({});
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (previewImageUrl) {
+        setPreviewImageUrl(null);
+      } else if (conflictModalData) {
+        setConflictModalData(null);
+      } else if (isSqlModalOpen) {
+        setIsSqlModalOpen(false);
+      } else if (editingProduct) {
+        setEditingProduct(null);
+      } else if (isAddModalOpen) {
+        setIsAddModalOpen(false);
+      } else if (isExtractorModalOpen) {
+        setIsExtractorModalOpen(false);
+      } else if (isGuideModalOpen) {
+        setIsGuideModalOpen(false);
+      } else if (isSecurityModalOpen) {
+        setIsSecurityModalOpen(false);
+      } else if (isActivityLogOpen) {
+        setIsActivityLogOpen(false);
+      } else if (isBackupsModalOpen) {
+        setIsBackupsModalOpen(false);
+      } else if (isDevicesModalOpen) {
+        setIsDevicesModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    previewImageUrl,
+    conflictModalData,
+    isSqlModalOpen,
+    editingProduct,
+    isAddModalOpen,
+    isExtractorModalOpen,
+    isGuideModalOpen,
+    isSecurityModalOpen,
+    isActivityLogOpen,
+    isBackupsModalOpen,
+    isDevicesModalOpen,
+  ]);
 
   // Active, Hidden, Verified 100%, 50% & Broken counts
   const activeProductsCount = useMemo(() => products.filter((p) => p.isEnabled).length, [products]);
@@ -2088,7 +2132,7 @@ ALTER TABLE api.products ADD COLUMN IF NOT EXISTS quantite TEXT DEFAULT 'pièce'
                             />
                           ) : (
                             <div className="relative inline-flex items-center group/img">
-                              {product.imageUrl ? (
+                              {product.imageUrl && failedImgMap[String(product.id)] !== product.imageUrl ? (
                                 <button
                                   type="button"
                                   onClick={() => setPreviewImageUrl(product.imageUrl || null)}
@@ -2099,9 +2143,13 @@ ALTER TABLE api.products ADD COLUMN IF NOT EXISTS quantite TEXT DEFAULT 'pièce'
                                     src={product.imageUrl}
                                     alt={product.name}
                                     className="w-full h-full object-contain pointer-events-none"
-                                    onError={(e) => {
-                                      (e.target as HTMLElement).style.display = 'none';
-                                    }}
+                                    referrerPolicy="no-referrer"
+                                    onError={() =>
+                                      setFailedImgMap((prev) => ({
+                                        ...prev,
+                                        [String(product.id)]: product.imageUrl || '',
+                                      }))
+                                    }
                                   />
                                 </button>
                               ) : (
@@ -2635,6 +2683,8 @@ ALTER TABLE api.products ADD COLUMN IF NOT EXISTS quantite TEXT DEFAULT 'pièce'
                               setSelectedUnit('ALL');
                               setFilterSpecial('ALL');
                               setSelectedCategory('ALL');
+                              setSelectedDept('ALL');
+                              setSortMode('default');
                             }}
                             className="mt-2 px-3 py-1 bg-gray-100 dark:bg-slate-800 rounded-lg text-xs font-bold text-gray-700 dark:text-slate-300 cursor-pointer"
                           >
@@ -3098,14 +3148,18 @@ ALTER TABLE api.products ADD COLUMN IF NOT EXISTS quantite TEXT DEFAULT 'pièce'
                         {mergeResult.addedProducts.slice(0, 40).map((p, idx) => (
                           <tr key={`add-${idx}`} className="hover:bg-emerald-50/30 dark:hover:bg-emerald-950/20">
                             <td className="p-2 whitespace-nowrap">
-                              {p.imageUrl ? (
+                              {p.imageUrl && failedImgMap[`ext-add-${idx}`] !== p.imageUrl ? (
                                 <img
                                   src={p.imageUrl}
                                   alt={p.name}
+                                  referrerPolicy="no-referrer"
                                   className="w-8 h-8 rounded object-contain bg-white border border-gray-200 p-0.5"
-                                  onError={(e) => {
-                                    (e.target as HTMLElement).style.display = 'none';
-                                  }}
+                                  onError={() =>
+                                    setFailedImgMap((prev) => ({
+                                      ...prev,
+                                      [`ext-add-${idx}`]: p.imageUrl || '',
+                                    }))
+                                  }
                                 />
                               ) : (
                                 <div className="w-8 h-8 rounded bg-gray-100 dark:bg-slate-800 flex items-center justify-center text-gray-400">
@@ -3152,18 +3206,30 @@ ALTER TABLE api.products ADD COLUMN IF NOT EXISTS quantite TEXT DEFAULT 'pièce'
                           </tr>
                         ))}
 
+                        {mergeResult.addedProducts.length > 40 && (
+                          <tr className="bg-emerald-50/40 dark:bg-emerald-950/20">
+                            <td colSpan={7} className="p-2 text-center text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                              … et {mergeResult.addedProducts.length - 40} autres nouveaux produits seront ajoutés lors de la fusion.
+                            </td>
+                          </tr>
+                        )}
+
                         {/* 2. Updated products (Photos enrichies) */}
                         {mergeResult.updatedProducts.map((p, idx) => (
                           <tr key={`upd-${idx}`} className="hover:bg-blue-50/30 dark:hover:bg-blue-950/20">
                             <td className="p-2 whitespace-nowrap">
-                              {p.imageUrl ? (
+                              {p.imageUrl && failedImgMap[`ext-upd-${idx}`] !== p.imageUrl ? (
                                 <img
                                   src={p.imageUrl}
                                   alt={p.name}
+                                  referrerPolicy="no-referrer"
                                   className="w-8 h-8 rounded object-contain bg-white border border-blue-300 p-0.5"
-                                  onError={(e) => {
-                                    (e.target as HTMLElement).style.display = 'none';
-                                  }}
+                                  onError={() =>
+                                    setFailedImgMap((prev) => ({
+                                      ...prev,
+                                      [`ext-upd-${idx}`]: p.imageUrl || '',
+                                    }))
+                                  }
                                 />
                               ) : (
                                 <div className="w-8 h-8 rounded bg-gray-100 dark:bg-slate-800 flex items-center justify-center text-gray-400">

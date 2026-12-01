@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { ShoppingBag, CheckCircle2, Edit3, Trash2 } from 'lucide-react';
 import { Product } from '../types';
 import {
@@ -20,6 +20,17 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onClick }) =>
   const { role, barcodeVotes, noCodeSettings, openSuggestForProduct, deleteProduct, showToast } = useApp();
   const [imgError, setImgError] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const deleteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [product.imageUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
+    };
+  }, []);
   const deptConfig = DEPARTMENT_CONFIGS[product.department] || DEPARTMENT_CONFIGS['Fruits et légumes'];
   const status = getProductDisplayStatus(product, barcodeVotes, noCodeSettings);
   const isUnavailableNoBarcode = status === 'UNAVAILABLE_NO_BARCODE';
@@ -142,9 +153,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onClick }) =>
                 if (!confirmDelete) {
                   triggerHaptic('warning');
                   setConfirmDelete(true);
-                  setTimeout(() => setConfirmDelete(false), 3500);
+                  if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
+                  deleteTimerRef.current = setTimeout(() => setConfirmDelete(false), 3500);
                   return;
                 }
+                if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
                 triggerHaptic('warning');
                 await deleteProduct(product.id);
                 showToast(`🗑️ "${product.name}" supprimé`);

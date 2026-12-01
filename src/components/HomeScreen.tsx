@@ -23,7 +23,7 @@ import {
 } from '../utils/productUtils';
 import { triggerHaptic } from '../utils/haptics';
 import { copyTextToClipboard } from '../utils/clipboard';
-import { AppTutorialModal, TUTORIAL_STORAGE_KEY } from './AppTutorialModal';
+import { AppTutorialModal } from './AppTutorialModal';
 import { Verified100Badge, getProductVerificationStatus } from './Verified100Badge';
 import {
   WHATSAPP_PHONE_NUMBER,
@@ -50,26 +50,22 @@ export const HomeScreen: React.FC = () => {
 
   const [isTutorialOpen, setIsTutorialOpen] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [failedImgMap, setFailedImgMap] = useState<Record<number, string>>({});
   const [visibleCount, setVisibleCount] = useState(60);
   const inputRef = useRef<HTMLInputElement>(null);
+  const deleteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const deferredQuery = useDeferredValue(searchQuery);
+
+  React.useEffect(() => {
+    return () => {
+      if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
+    };
+  }, []);
 
   // Reset visible slice when search query changes
   React.useEffect(() => {
     setVisibleCount(60);
   }, [deferredQuery]);
-
-  // Auto-open tutorial on the very first time the app is launched
-  React.useEffect(() => {
-    try {
-      const hasSeen = localStorage.getItem(TUTORIAL_STORAGE_KEY);
-      if (!hasSeen) {
-        setIsTutorialOpen(true);
-      }
-    } catch {
-      // ignore
-    }
-  }, []);
 
   // Filter products when search text is entered
   const filteredProducts = useMemo(() => {
@@ -353,7 +349,7 @@ export const HomeScreen: React.FC = () => {
                   >
                     {/* White Thumbnail Box */}
                     <div className="w-12 h-12 sm:w-13 sm:h-13 rounded-[12px] bg-white p-1.5 flex items-center justify-center shrink-0 overflow-hidden shadow-2xs">
-                      {product.imageUrl ? (
+                      {product.imageUrl && failedImgMap[product.id] !== product.imageUrl ? (
                         <img
                           src={product.imageUrl}
                           alt={product.name}
@@ -361,9 +357,12 @@ export const HomeScreen: React.FC = () => {
                           loading="lazy"
                           decoding="async"
                           referrerPolicy="no-referrer"
-                          onError={(e) => {
-                            (e.currentTarget as HTMLImageElement).style.display = 'none';
-                          }}
+                          onError={() =>
+                            setFailedImgMap((prev) => ({
+                              ...prev,
+                              [product.id]: product.imageUrl || '',
+                            }))
+                          }
                         />
                       ) : (
                         <ShoppingBag className="w-4 h-4 text-gray-400" />
@@ -432,11 +431,13 @@ export const HomeScreen: React.FC = () => {
                             if (confirmDeleteId !== product.id) {
                               triggerHaptic('warning');
                               setConfirmDeleteId(product.id);
-                              setTimeout(() => {
+                              if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
+                              deleteTimerRef.current = setTimeout(() => {
                                 setConfirmDeleteId((prev) => (prev === product.id ? null : prev));
                               }, 3500);
                               return;
                             }
+                            if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
                             setConfirmDeleteId(null);
                             triggerHaptic('warning');
                             await deleteProduct(product.id);

@@ -117,7 +117,7 @@ export const openWhatsApp = (url: string) => {
     link.click();
     document.body.removeChild(link);
   } catch {
-    window.location.href = url;
+    // Ignore navigation errors inside sandboxed iframes; summary view provides direct WhatsApp link
   }
 };
 
@@ -195,6 +195,7 @@ export const SuggestOneScreen: React.FC<SuggestOneScreenProps> = () => {
   // Search & filter in incomplete products view
   const [incompleteSearchQuery, setIncompleteSearchQuery] = useState('');
   const [incompleteFilter, setIncompleteFilter] = useState<'ALL' | 'WITH_CODE_NO_BARCODE' | 'NO_CODE' | 'NO_BARCODE'>('ALL');
+  const [failedImgMap, setFailedImgMap] = useState<Record<number, string>>({});
 
   // Pre-fill form if an initial product was selected
   useEffect(() => {
@@ -202,22 +203,15 @@ export const SuggestOneScreen: React.FC<SuggestOneScreenProps> = () => {
       setEditingExistingProduct(suggestInitialProduct);
       setProductName(suggestInitialProduct.name || '');
       setProductCode(
-        suggestInitialProduct.code &&
-          suggestInitialProduct.code !== '-' &&
-          suggestInitialProduct.code !== 'XXXX'
+        hasValidProductCode(suggestInitialProduct.code)
           ? suggestInitialProduct.code.replace(/^#\s*/, '')
           : ''
       );
-      setBarcode(
-        suggestInitialProduct.barcodeMarjane ||
-          suggestInitialProduct.barcodeP2 ||
-          suggestInitialProduct.barcodeInterne ||
-          ''
-      );
+      setBarcode(getPrimaryBarcode(suggestInitialProduct, barcodeVotes) || '');
       setSuggestActiveView('form');
       setIsSavedSuccess(false);
     }
-  }, [suggestInitialProduct, setSuggestActiveView]);
+  }, [suggestInitialProduct, setSuggestActiveView, barcodeVotes]);
 
   // Clear local form/edit state when navigating back to hub via the fixed Header back icon
   useEffect(() => {
@@ -309,16 +303,11 @@ export const SuggestOneScreen: React.FC<SuggestOneScreenProps> = () => {
     setSuggestInitialProduct(product);
     setProductName(product.name || '');
     setProductCode(
-      product.code && product.code !== '-' && product.code !== 'XXXX'
+      hasValidProductCode(product.code)
         ? product.code.replace(/^#\s*/, '')
         : ''
     );
-    setBarcode(
-      product.barcodeMarjane ||
-        product.barcodeP2 ||
-        product.barcodeInterne ||
-        ''
-    );
+    setBarcode(getPrimaryBarcode(product, barcodeVotes) || '');
     setSuggestActiveView('form');
     setIsSavedSuccess(false);
   };
@@ -667,10 +656,18 @@ export const SuggestOneScreen: React.FC<SuggestOneScreenProps> = () => {
               {/* Product Identity Box */}
               <div className="flex items-center gap-3 bg-gray-50 dark:bg-slate-800/80 rounded-[14px] p-3 border border-gray-200 dark:border-slate-700">
                 <div className="w-14 h-14 rounded-[10px] bg-white border border-gray-200 dark:border-slate-700 flex items-center justify-center overflow-hidden shrink-0">
-                  {editingExistingProduct.imageUrl ? (
+                  {editingExistingProduct.imageUrl &&
+                  failedImgMap[editingExistingProduct.id] !== editingExistingProduct.imageUrl ? (
                     <img
                       src={editingExistingProduct.imageUrl}
                       alt={editingExistingProduct.name}
+                      referrerPolicy="no-referrer"
+                      onError={() =>
+                        setFailedImgMap((prev) => ({
+                          ...prev,
+                          [editingExistingProduct.id]: editingExistingProduct.imageUrl || '',
+                        }))
+                      }
                       className="w-full h-full object-contain"
                     />
                   ) : (
@@ -1221,13 +1218,16 @@ NOM DE PRODUIT : ${productName.trim() || '-'}`}
                         <span>{role === 'Admin' ? 'Modifier' : 'Admin'}</span>
                       </button>
 
-                      {p.imageUrl ? (
+                      {p.imageUrl && failedImgMap[p.id] !== p.imageUrl ? (
                         <img
                           src={p.imageUrl}
                           alt={p.name}
                           loading="lazy"
                           decoding="async"
                           referrerPolicy="no-referrer"
+                          onError={() =>
+                            setFailedImgMap((prev) => ({ ...prev, [p.id]: p.imageUrl || '' }))
+                          }
                           className="w-full h-full object-contain"
                         />
                       ) : (

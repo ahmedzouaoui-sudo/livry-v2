@@ -132,7 +132,7 @@ export function encodeEan13(code13: string): { modules: BarcodeModule[]; leftTex
   for (let i = 0; i < 6; i++) {
     const digit = leftDigits[i];
     const parity = pattern[i];
-    const bits = parity === 'L' ? TABLE_L[digit] : TABLE_G[digit];
+    const bits = parity === 'L' ? (TABLE_L[digit] || TABLE_L['0']) : (TABLE_G[digit] || TABLE_G['0']);
     for (const b of bits) {
       modules.push({ bit: b as '0' | '1', isGuard: false });
     }
@@ -150,7 +150,7 @@ export function encodeEan13(code13: string): { modules: BarcodeModule[]; leftTex
   // Right 6 digits
   for (let i = 0; i < 6; i++) {
     const digit = rightDigits[i];
-    const bits = TABLE_R[digit];
+    const bits = TABLE_R[digit] || TABLE_R['0'];
     for (const b of bits) {
       modules.push({ bit: b as '0' | '1', isGuard: false });
     }
@@ -183,7 +183,7 @@ export function encodeEan8(code8: string): { modules: BarcodeModule[]; leftText:
   // Left 4 digits (Table L)
   for (let i = 0; i < 4; i++) {
     const digit = leftDigits[i];
-    const bits = TABLE_L[digit];
+    const bits = TABLE_L[digit] || TABLE_L['0'];
     for (const b of bits) {
       modules.push({ bit: b as '0' | '1', isGuard: false });
     }
@@ -201,7 +201,7 @@ export function encodeEan8(code8: string): { modules: BarcodeModule[]; leftText:
   // Right 4 digits (Table R)
   for (let i = 0; i < 4; i++) {
     const digit = rightDigits[i];
-    const bits = TABLE_R[digit];
+    const bits = TABLE_R[digit] || TABLE_R['0'];
     for (const b of bits) {
       modules.push({ bit: b as '0' | '1', isGuard: false });
     }

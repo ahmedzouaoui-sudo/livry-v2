@@ -63,6 +63,8 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   }, []);
 
   const stopScanner = useCallback(async () => {
+    setTorchOn(false);
+    setHasTorch(false);
     const instance = scannerRef.current;
     if (!instance) return;
     scannerRef.current = null;
@@ -208,8 +210,21 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
     }
   };
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onCloseRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen]);
+
   const flipCamera = () => {
     triggerHaptic('light');
+    setTorchOn(false);
+    setHasTorch(false);
     setFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'));
   };
 

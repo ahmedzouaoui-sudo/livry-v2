@@ -37,6 +37,26 @@ export const Header: React.FC = () => {
   const [subNavAnimKey, setSubNavAnimKey] = useState(0);
   const prevCanGoBackRef = useRef(canGoBack);
   const prevRouteRef = useRef(routeSignature);
+  const prevSuggestViewBeforeFormRef = useRef<'hub' | 'missing'>('hub');
+  const lastSuggestViewRef = useRef(suggestActiveView);
+
+  useEffect(() => {
+    return () => {
+      if (tapTimeoutRef.current) {
+        clearTimeout(tapTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (suggestActiveView === 'hub' || suggestActiveView === 'missing') {
+      prevSuggestViewBeforeFormRef.current = suggestActiveView;
+    }
+    if (activeTab !== 'suggest') {
+      prevSuggestViewBeforeFormRef.current = 'hub';
+    }
+    lastSuggestViewRef.current = suggestActiveView;
+  }, [activeTab, suggestActiveView]);
 
   // Every time user enters a section/sub-view: animate icon first, then reveal Back button
   useEffect(() => {
@@ -83,7 +103,10 @@ export const Header: React.FC = () => {
       return;
     }
     if (activeTab === 'suggest') {
-      if (suggestActiveView === 'form' || suggestActiveView === 'missing') {
+      if (suggestActiveView === 'form') {
+        setSuggestInitialProduct(null);
+        setSuggestActiveView(prevSuggestViewBeforeFormRef.current === 'missing' ? 'missing' : 'hub');
+      } else if (suggestActiveView === 'missing') {
         setSuggestInitialProduct(null);
         setSuggestActiveView('hub');
       } else {
@@ -150,7 +173,7 @@ export const Header: React.FC = () => {
               aria-hidden={!canGoBack || !showBackButton}
               title="Retour"
               aria-label="Retour"
-              className={`w-10 h-10 sm:w-11 sm:h-11 rounded-[14px] glass-pill hover:bg-white/95 border border-white/90 shadow-[0_3px_10px_rgba(7,89,164,0.08)] flex items-center justify-center select-none transition-all duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              className={`w-10 h-10 sm:w-11 sm:h-11 rounded-[14px] glass-pill hover:bg-white/95 border border-white/90 shadow-[0_3px_10px_rgba(7,89,164,0.08)] flex items-center justify-center select-none transition-all duration-[250ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
                 canGoBack && showBackButton
                   ? 'opacity-100 translate-x-0 scale-100 pointer-events-auto cursor-pointer active:scale-95'
                   : 'opacity-0 -translate-x-2.5 scale-75 pointer-events-none'

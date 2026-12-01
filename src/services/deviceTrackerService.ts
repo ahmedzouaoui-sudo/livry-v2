@@ -512,6 +512,16 @@ export function isDeviceCurrentlyOnline(device: UserDevice, nowMs = Date.now()):
   return ageMs >= -5000 && ageMs < REALTIME_ONLINE_THRESHOLD_MS;
 }
 
+export function isMobileDeviceType(deviceType?: string | null): boolean {
+  const dtype = String(deviceType || '');
+  return (
+    dtype.includes('Mobile') ||
+    dtype.includes('iPhone') ||
+    dtype.includes('Android') ||
+    dtype.includes('Tablette')
+  );
+}
+
 /**
  * Calculates aggregate statistics using already-resolved real-time `is_online` flags.
  */
@@ -527,8 +537,7 @@ export function calculateDeviceStats(devices: UserDevice[]): DeviceStats {
 
     if (d.is_online) onlineCount++;
 
-    const dtype = String(d.device_type || '');
-    if (dtype.includes('Mobile') || dtype.includes('iPhone') || dtype.includes('Android')) {
+    if (isMobileDeviceType(d.device_type)) {
       mobileCount++;
     } else {
       desktopCount++;
