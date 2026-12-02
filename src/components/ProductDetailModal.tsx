@@ -9,7 +9,6 @@ import {
   Globe,
   Plus,
   Edit3,
-  Lock,
   Unlock,
   Shield,
   Trash2,
@@ -28,7 +27,6 @@ import { triggerHaptic } from '../utils/haptics';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { useApp } from '../context/AppContext';
 import { ProductEditModal } from './ProductEditModal';
-import { AdminAuthModal } from './AdminAuthModal';
 import {
   Verified100Badge,
   VerifiedIconImg,
@@ -53,7 +51,6 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 }) => {
   const {
     role,
-    setRole,
     barcodeVotes,
     noCodeSettings,
     toggleProductCodeDisabled,
@@ -71,9 +68,6 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [confirmDeleteInline, setConfirmDeleteInline] = useState(false);
   const deleteTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // Admin auth modal (for quick unlock directly from product page)
-  const [isPinModalOpen, setIsPinModalOpen] = useState(false);
 
   const unitInfo = useMemo(() => extractProductUnitInfo(product.name), [product.name]);
   const [multiplier, setMultiplier] = useState<number>(initialQuantity || 1);
@@ -99,13 +93,13 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isEditModalOpen && !isPinModalOpen) {
+      if (e.key === 'Escape' && !isEditModalOpen) {
         onClose();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isEditModalOpen, isPinModalOpen, onClose]);
+  }, [isEditModalOpen, onClose]);
 
   const deptConfig = DEPARTMENT_CONFIGS[product.department] || DEPARTMENT_CONFIGS['Fruits et légumes'];
   const rawVariants = useMemo(
@@ -211,9 +205,9 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
           />
         </div>
 
-        {/* Right Action Buttons: Admin Edit & Share */}
+        {/* Right Action Buttons: Admin Edit (only when Admin) & Share */}
         <div className="justify-self-end flex items-center gap-1.5 sm:gap-2">
-          {role === 'Admin' ? (
+          {role === 'Admin' && (
             <button
               type="button"
               onClick={() => {
@@ -225,19 +219,6 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
             >
               <Edit3 className="w-3.5 h-3.5" />
               <span className="hidden xs:inline">Modifier</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic('light');
-                setIsPinModalOpen(true);
-              }}
-              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-[13px] glass-pill hover:bg-white/90 dark:hover:bg-slate-800/80 text-gray-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer select-none"
-              title="Déverrouiller le mode Admin pour modifier cet article"
-            >
-              <Lock className="w-3.5 h-3.5 text-[#0759A4] dark:text-blue-400" />
-              <span className="text-[11px] font-bold hidden xs:inline">Admin</span>
             </button>
           )}
 
@@ -584,21 +565,6 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
           onDeleted={() => onClose()}
         />
       )}
-
-      {/* 6. Secure Admin Auth Modal from Product Page */}
-      <AdminAuthModal
-        isOpen={isPinModalOpen}
-        title="Modifier cet Article"
-        subtitle="Entrez le mot de passe Admin / Data pour modifier cette fiche produit directement"
-        submitLabel="Déverrouiller & Modifier"
-        onClose={() => setIsPinModalOpen(false)}
-        onSuccess={() => {
-          setRole('Admin');
-          setIsPinModalOpen(false);
-          showToast('🔒 Mode Administrateur déverrouillé !');
-          setIsEditModalOpen(true);
-        }}
-      />
     </div>
   );
 };

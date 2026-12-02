@@ -101,7 +101,35 @@ interface CategoryRule {
   keywords: string[];
 }
 
+export const EXTRACTOR_CATEGORY_OPTIONS: Array<{
+  category: string;
+  department: Department;
+  label: string;
+}> = [
+  { category: 'Fruits', department: 'Fruits et légumes', label: 'Fruits · MARCHE' },
+  { category: 'Legumes', department: 'Fruits et légumes', label: 'Legumes · MARCHE' },
+  { category: 'Herbes et salades', department: 'Fruits et légumes', label: 'Herbes et salades · MARCHE' },
+  { category: 'Champignon', department: 'Fruits et légumes', label: 'Champignon · MARCHE' },
+  { category: 'Viandes', department: 'Boucherie et volaille', label: 'Viandes · BOUCHERIE' },
+  { category: 'Volaille', department: 'Boucherie et volaille', label: 'Volaille · BOUCHERIE' },
+  { category: 'Fromages', department: 'Fromage et charcuterie', label: 'Fromages · STAND' },
+  { category: 'Charcuterie', department: 'Fromage et charcuterie', label: 'Charcuterie · STAND' },
+  { category: 'Viennoiseries', department: 'Boulangerie et pâtisserie', label: 'Viennoiseries · BOULANGERIE' },
+  { category: 'Pains et baguettes', department: 'Boulangerie et pâtisserie', label: 'Pains et baguettes · BOULANGERIE' },
+  { category: 'Pâtisseries et galettes', department: 'Boulangerie et pâtisserie', label: 'Pâtisseries et galettes · BOULANGERIE' },
+  { category: 'Gâteaux traditionnels', department: 'Boulangerie et pâtisserie', label: 'Gâteaux traditionnels · BOULANGERIE' },
+];
+
 const CATEGORY_TAXONOMY_RULES: CategoryRule[] = [
+  {
+    category: 'Charcuterie',
+    department: 'Fromage et charcuterie',
+    keywords: [
+      'charcuterie', 'jambon', 'mortadelle', 'mortadella', 'salami', 'cachir', 'kachir',
+      'saucisson', 'chorizo', 'pate ', 'pâté', 'rillettes', 'dinde fumee', 'poulet fume',
+      'blanc de dinde fume', 'roti fume', 'bacon', 'halal fume', 'cervelas',
+    ],
+  },
   {
     category: 'Volaille',
     department: 'Boucherie et volaille',
@@ -120,15 +148,6 @@ const CATEGORY_TAXONOMY_RULES: CategoryRule[] = [
       'merguez', 'saucisse', 'chipolata', 'gigot', 'epaule d', 'collier', 'jarret',
       'foie de', 'cervelle', 'langue de', 'roti de', 'tendre', 'bavette', 'flank',
       'faux filet', 'filet de boeuf', 'rumsteck', 'bourguignon', 'lham', 'kfta',
-    ],
-  },
-  {
-    category: 'Charcuterie',
-    department: 'Fromage et charcuterie',
-    keywords: [
-      'charcuterie', 'jambon', 'mortadelle', 'mortadella', 'salami', 'cachir', 'kachir',
-      'saucisson', 'chorizo', 'pate ', 'pâté', 'rillettes', 'dinde fumee', 'poulet fume',
-      'blanc de dinde fume', 'roti fume', 'bacon', 'halal fume', 'cervelas',
     ],
   },
   {
@@ -442,7 +461,192 @@ const PLACEHOLDER_IMG_RE =
   /(data:image\/svg|1x1|blank\.gif|spacer\.gif|spinner|loading\.gif|loader|placeholder|no[-_]?image|default[-_]?product|skeleton|favicon|\.svg(\?|$))/i;
 
 const GARBAGE_TEXT_RE =
-  /^(ajouter|add to cart|voir|details|détails|promo|nouveau|new|livraison|stock|disponible|rupture|\d+[.,]?\d*\s*(dh|mad|€)|-\d+%)$/i;
+  /^(ajouter|add to cart|ajouter au panier|commander|acheter|voir|voir tout|tout voir|voir plus|afficher plus|details|détails|promo|promotions|bons plans|nouveau|nouveautés|new|livraison|livraison gratuite|stock|disponible|en stock|rupture|accueil|home|menu|panier|mon panier|mon compte|connexion|se connecter|inscription|s'inscrire|rechercher|filtrer|trier|suivant|précédent|fermer|retour|\d+[.,]?\d*\s*(dh|mad|€)|[-+]?\d+%)$/i;
+
+const NON_PRODUCT_CHROME_SELECTOR =
+  'nav, header, footer, aside, .navbar, .nav, .menu, .breadcrumb, .breadcrumbs, .pagination, .footer, .header, .sidebar, .banner, .hero, .slider-nav, .categories, .category-list, .social, .social-links, .payment, .payment-methods';
+
+const NON_PRODUCT_IMG_RE =
+  /(\blogo\b|favicon|sprite|\bicon\b|\bicone\b|avatar|\bbadge\b|sticker|\bflag\b|drapeau|payment|paiement|visa|mastercard|\bcmi\b|paypal|whatsapp|facebook|instagram|twitter|tiktok|youtube|linkedin|playstore|google-play|appstore|app-store|\bbanner\b|banniere|bannière|promo-badge|arrow|chevron|spinner|loader|skeleton|marjane[-_]?logo)/i;
+
+const NON_PRODUCT_JSON_TYPES = new Set([
+  'organization',
+  'website',
+  'webpage',
+  'collectionpage',
+  'searchresultspage',
+  'breadcrumblist',
+  'brand',
+  'person',
+  'store',
+  'localbusiness',
+  'place',
+  'postaladdress',
+  'searchaction',
+  'itemlist',
+  'listitem',
+  'imageobject',
+  'offer',
+  'aggregateoffer',
+  'rating',
+  'aggregaterating',
+  'review',
+]);
+
+const NON_PRODUCT_EXACT_LABELS = new Set(
+  [
+    'marjane',
+    'marjane market',
+    'marjane mall',
+    'livry finder',
+    'accueil',
+    'home',
+    'panier',
+    'mon panier',
+    'mon compte',
+    'connexion',
+    'se connecter',
+    'deconnexion',
+    'inscription',
+    "s'inscrire",
+    'rechercher',
+    'recherche',
+    'filtrer',
+    'trier',
+    'trier par',
+    'tout voir',
+    'voir tout',
+    'voir plus',
+    'afficher plus',
+    'suivant',
+    'precedent',
+    'fermer',
+    'retour',
+    'menu',
+    'categories',
+    'categorie',
+    'rayons',
+    'rayon',
+    'nos rayons',
+    'promotions',
+    'promo',
+    'bons plans',
+    'nouveautes',
+    'meilleures ventes',
+    'livraison',
+    'livraison gratuite',
+    'frais de livraison',
+    'retrait en magasin',
+    'click & collect',
+    'service client',
+    'contactez-nous',
+    'contact',
+    'a propos',
+    'mentions legales',
+    'conditions generales',
+    'politique de confidentialite',
+    'cookies',
+    'paiement securise',
+    'visa',
+    'mastercard',
+    'cmi',
+    'paypal',
+    'google play',
+    'app store',
+    'facebook',
+    'instagram',
+    'whatsapp',
+    'youtube',
+    'tiktok',
+    'linkedin',
+    'total',
+    'total ttc',
+    'sous-total',
+    'tva',
+    'nom du produit',
+    'produit',
+    'designation',
+    'libelle',
+    'article',
+    'image',
+    'photo',
+    'prix',
+    'prix unitaire',
+    'quantite',
+    'code',
+    'code court',
+    'code-barres',
+    'code barres',
+    'departement',
+    'actions',
+    'action',
+    'statut',
+    // Exact standalone category/department names are NOT products
+    'fruits et legumes',
+    'fruits & legumes',
+    'boucherie et volaille',
+    'boucherie & volaille',
+    'fromage et charcuterie',
+    'fromage & charcuterie',
+    'boulangerie et patisserie',
+    'boulangerie & patisserie',
+    'fruits',
+    'legumes',
+    'herbes et salades',
+    'champignon',
+    'viandes',
+    'volaille',
+    'fromages',
+    'charcuterie',
+    'viennoiseries',
+    'pains et baguettes',
+    'patisseries et galettes',
+    'gateaux traditionnels',
+  ].map((s) => normalizeSearchText(s))
+);
+
+function isNonProductLabel(name: string): boolean {
+  const trimmed = (name || '').replace(/\s+/g, ' ').trim();
+  if (!trimmed || trimmed.length < 2 || trimmed.length > 140) return true;
+  if (GARBAGE_TEXT_RE.test(trimmed)) return true;
+
+  const norm = normalizeSearchText(trimmed);
+  if (!norm || norm.length < 2) return true;
+  if (NON_PRODUCT_EXACT_LABELS.has(norm)) return true;
+
+  // Reject pure numbers, barcodes, pure units, URLs, emails, or HTML/code fragments
+  if (/^\d{1,14}$/.test(norm)) return true;
+  if (/^(?:\d+\s*)?(kg|g|gr|gramme|grammes|kilo|kilos|l|ml|cl|piece|pieces|a la piece|sans|-|0)$/i.test(norm)) {
+    return true;
+  }
+  if (/^(?:https?:\/\/|www\.|mailto:|tel:)/i.test(trimmed)) return true;
+  if (/[<>{};]/.test(trimmed) || /\b(?:class|style|href|src|function|const|var|return)=/i.test(trimmed)) {
+    return true;
+  }
+  // Must contain at least two letters
+  if ((trimmed.match(/[a-zA-ZÀ-ÿ]/g) || []).length < 2) return true;
+
+  return false;
+}
+
+function isNonProductImageElement(img: Element | null | undefined, resolvedUrl?: string): boolean {
+  if (!img) return false;
+  const metaBlob = [
+    img.getAttribute('alt') || '',
+    img.getAttribute('class') || '',
+    img.getAttribute('id') || '',
+    img.getAttribute('src') || '',
+    resolvedUrl || '',
+  ].join(' ');
+  if (NON_PRODUCT_IMG_RE.test(metaBlob)) return true;
+
+  const widthAttr = Number(img.getAttribute('width') || 0);
+  const heightAttr = Number(img.getAttribute('height') || 0);
+  if ((widthAttr > 0 && widthAttr <= 40) || (heightAttr > 0 && heightAttr <= 40)) {
+    return true;
+  }
+  return false;
+}
 
 /**
  * Resolves Next.js / proxy image wrappers (e.g. /_next/image?url=https%3A%2F%2F...)
@@ -508,10 +712,10 @@ function pickBestSrcsetUrl(srcset: string): string | undefined {
 
 function extractBestImageFromDomElement(container: Element | null, imgEl?: Element | null): string | undefined {
   const imgs: Element[] = [];
-  if (imgEl) imgs.push(imgEl);
+  if (imgEl && !isNonProductImageElement(imgEl)) imgs.push(imgEl);
   if (container) {
     container.querySelectorAll('picture source, img').forEach((node) => {
-      if (!imgs.includes(node)) imgs.push(node);
+      if (!imgs.includes(node) && !isNonProductImageElement(node)) imgs.push(node);
     });
   }
 
@@ -535,7 +739,7 @@ function extractBestImageFromDomElement(container: Element | null, imgEl?: Eleme
       if (!val) continue;
       const candidate = attr.includes('srcset') ? pickBestSrcsetUrl(val) : val;
       const clean = normalizeCandidateImageUrl(candidate);
-      if (clean) return clean;
+      if (clean && !NON_PRODUCT_IMG_RE.test(clean)) return clean;
     }
   }
 
@@ -547,7 +751,7 @@ function extractBestImageFromDomElement(container: Element | null, imgEl?: Eleme
       const bgMatch = styleAttr.match(/background(?:-image)?\s*:[^;]*url\(["']?([^"')]+)["']?\)/i);
       if (bgMatch?.[1]) {
         const clean = normalizeCandidateImageUrl(bgMatch[1]);
-        if (clean) return clean;
+        if (clean && !NON_PRODUCT_IMG_RE.test(clean)) return clean;
       }
     }
   }
@@ -597,11 +801,59 @@ function extractContextCategoryHint(doc: Document, el: Element): string {
   return '';
 }
 
+function isLikelyJsonProductNode(node: any, isStrictJsonLd: boolean): boolean {
+  if (!node || typeof node !== 'object') return false;
+  const rawType = Array.isArray(node['@type']) ? node['@type'][0] : node['@type'];
+  const typeVal = String(rawType || '').trim().toLowerCase();
+
+  if (typeVal && NON_PRODUCT_JSON_TYPES.has(typeVal)) {
+    return false;
+  }
+
+  if (isStrictJsonLd) {
+    return typeVal === 'product' || typeVal === 'productgroup';
+  }
+
+  if (typeVal === 'product' || typeVal === 'productgroup' || typeof node.produit === 'string') {
+    return true;
+  }
+
+  const candidateName = node.name || node.title || node.libelle;
+  if (typeof candidateName !== 'string' || isNonProductLabel(candidateName)) {
+    return false;
+  }
+
+  // Reject category/navigation tree nodes
+  if (Array.isArray(node.children) && node.price === undefined && !node.sku && !node.gtin13) {
+    return false;
+  }
+  if (typeof node.url === 'string' && /\/(?:categorie|category|rayon|collection|brand|page)\b/i.test(node.url) && !node.sku && node.price === undefined) {
+    return false;
+  }
+
+  const hasStrongProductSignal = Boolean(
+    node.sku ||
+      node.gtin13 ||
+      node.gtin ||
+      node.ean ||
+      node.barcode ||
+      node.marjane ||
+      node.price !== undefined ||
+      node.salePrice !== undefined ||
+      node.offers ||
+      node.quantite ||
+      node.image_html
+  );
+
+  return hasStrongProductSignal;
+}
+
 function extractJsonLdProducts(doc: Document): any[] {
   const results: any[] = [];
   doc.querySelectorAll('script[type="application/ld+json"], script#__NEXT_DATA__').forEach((script) => {
     const raw = script.textContent?.trim();
     if (!raw) return;
+    const isStrictJsonLd = (script.getAttribute('type') || '').toLowerCase() === 'application/ld+json';
     try {
       const parsed = JSON.parse(raw);
       const walk = (node: any) => {
@@ -610,12 +862,7 @@ function extractJsonLdProducts(doc: Document): any[] {
           node.forEach(walk);
           return;
         }
-        const typeVal = String(node['@type'] || '').toLowerCase();
-        if (
-          typeVal === 'product' ||
-          node.produit ||
-          (node.name && (node.image || node.imageUrl || node.image_url || node.sku || node.gtin13))
-        ) {
+        if (isLikelyJsonProductNode(node, isStrictJsonLd)) {
           results.push(node);
         }
         for (const val of Object.values(node)) {
@@ -630,17 +877,127 @@ function extractJsonLdProducts(doc: Document): any[] {
   return results;
 }
 
+export interface HtmlExtractorOptions {
+  forcedCategory?: string;
+  forcedDepartment?: Department;
+}
+
+export function sortProductsByCategoryAndName(list: Product[]): Product[] {
+  return [...list].sort((a, b) => {
+    const catCmp = (a.category || '').localeCompare(b.category || '', 'fr', {
+      sensitivity: 'base',
+    });
+    if (catCmp !== 0) return catCmp;
+    return (a.name || '').localeCompare(b.name || '', 'fr', { sensitivity: 'base' });
+  });
+}
+
+function extractTitleFromContainer(el: Element, imgEl?: Element | null): string {
+  const titleEl = el.querySelector(
+    'h1, h2, h3, h4, .product-title, .product-name, .title, .name, [itemprop="name"]'
+  );
+  const titleText = cleanExtractedProductName(
+    titleEl?.textContent?.trim() || titleEl?.getAttribute('title')?.trim() || ''
+  );
+  if (titleText && !isNonProductLabel(titleText)) {
+    return titleText;
+  }
+
+  const linkWithTitle = el.querySelector('a[title]');
+  const linkTitleAttr = cleanExtractedProductName(
+    linkWithTitle?.getAttribute('title')?.trim() || ''
+  );
+  if (linkTitleAttr && !isNonProductLabel(linkTitleAttr)) {
+    return linkTitleAttr;
+  }
+
+  const linkEl = el.querySelector('a');
+  const linkText = cleanExtractedProductName(linkEl?.textContent?.trim() || '');
+  if (linkText && linkText.length >= 3 && linkText.length <= 120 && !isNonProductLabel(linkText)) {
+    return linkText;
+  }
+
+  const altText = cleanExtractedProductName(
+    imgEl?.getAttribute('alt')?.trim() ||
+      imgEl?.getAttribute('title')?.trim() ||
+      el.getAttribute('data-name')?.trim() ||
+      ''
+  );
+  if (altText && !isNonProductLabel(altText)) {
+    return altText;
+  }
+
+  return '';
+}
+
+function isLikelyGenericTextOrPrice(text: string): boolean {
+  const t = text.replace(/\s+/g, ' ').trim();
+  if (!t || t.length < 2) return true;
+  if (isNonProductLabel(t)) return true;
+  if (/^\d{1,14}$/.test(t)) return true;
+  if (/^(kg|g|pièce|piece|sans|-|0)$/i.test(t)) return true;
+  return false;
+}
+
+function findBlockTitleNearImage(img: Element): string {
+  let curr: Element | null = img.parentElement;
+  for (let depth = 0; depth < 3 && curr; depth++) {
+    const tag = curr.tagName.toLowerCase();
+    if (tag === 'body' || tag === 'html' || tag === 'main' || tag === 'table') break;
+    if (curr.matches(NON_PRODUCT_CHROME_SELECTOR)) break;
+    if (curr.querySelectorAll('img').length > 1) break;
+
+    const fromHeading = extractTitleFromContainer(curr, img);
+    if (fromHeading) return fromHeading;
+
+    // Inspect compact sibling/child text nodes when pasted card uses generic Tailwind/plain tags
+    const textNodes = curr.querySelectorAll('p, span, strong, b, div, td');
+    for (const node of Array.from(textNodes)) {
+      if (node.querySelector('img')) continue;
+      const txt = cleanExtractedProductName(node.textContent || '');
+      if (txt.length >= 3 && txt.length <= 100 && !isLikelyGenericTextOrPrice(txt)) {
+        return txt;
+      }
+    }
+
+    curr = curr.parentElement;
+  }
+  const fallbackAlt = cleanExtractedProductName(
+    img.getAttribute('alt')?.trim() || img.getAttribute('title')?.trim() || ''
+  );
+  return isNonProductLabel(fallbackAlt) ? '' : fallbackAlt;
+}
+
 /**
  * Smart extractor from raw HTML / scripts / JSON-LD or JSON dumps:
- * Extracts clean product name, working image URL (handling lazy data-src/srcset/_next/image),
- * real Category + Department (never defaulting blindly to 'Général'), code, barcodes, and pure unit.
+ * - Strictly extracts ONLY genuine products (ignores headers, navbars, footers, logos, banners, category titles, and UI buttons).
+ * - Reads HTML tables (<tr>/<td>), product cards (.product-card, article, .product), or product blocks with <img> + title.
+ * - Deduplicates within the same pasted HTML using `visitedNames` (normalized name, collapsed spaces).
+ * - Extracts image URL from data-src/data-lazy-src/data-original/srcset/src (or leaves undefined / 'sans').
+ * - Applies selected menu Category/Department override or detects automatically from tags & keywords.
+ * - Detects pure unit ('kg' | 'g' | 'pièce').
  */
-export function extractProductsFromHtmlOrScript(rawInput: string): Product[] {
+export function extractProductsFromHtmlOrScript(
+  rawInput: string,
+  options?: HtmlExtractorOptions
+): Product[] {
   const extracted: Product[] = [];
   if (!rawInput || !rawInput.trim()) return extracted;
 
-  const seenKeys = new Set<string>();
+  const visitedNames = new Set<string>();
+  const extractedByNormName = new Map<string, Product>();
   let idCounter = 0;
+
+  const forcedCat =
+    options?.forcedCategory && options.forcedCategory !== 'AUTO'
+      ? options.forcedCategory.trim()
+      : undefined;
+  const forcedOptionMatch = forcedCat
+    ? EXTRACTOR_CATEGORY_OPTIONS.find(
+        (opt) => normalizeSearchText(opt.category) === normalizeSearchText(forcedCat)
+      )
+    : undefined;
+  const forcedDept = options?.forcedDepartment || forcedOptionMatch?.department;
 
   const pushExtractedItem = (params: {
     code?: string;
@@ -656,24 +1013,47 @@ export function extractProductsFromHtmlOrScript(rawInput: string): Product[] {
     barcodeSecours?: string;
     barcodeP3?: string;
   }) => {
-    const cleanName = cleanExtractedProductName(params.name);
-    if (!cleanName || cleanName.length < 3 || GARBAGE_TEXT_RE.test(cleanName)) return;
+    const cleanName = cleanExtractedProductName(params.name).replace(/\s+/g, ' ').trim();
+    if (isNonProductLabel(cleanName)) return;
 
-    const cleanImg = normalizeCandidateImageUrl(params.imageUrl);
-    const inferred = inferCategoryAndDepartment(
-      cleanName,
-      params.rawCategory,
-      params.rawDepartment
-    );
+    const normName = normalizeSearchText(cleanName);
+    if (!normName) return;
+
+    const rawCandidateImg = normalizeCandidateImageUrl(params.imageUrl);
+    const cleanImg =
+      rawCandidateImg && !NON_PRODUCT_IMG_RE.test(rawCandidateImg) ? rawCandidateImg : undefined;
+    const cleanCode = (params.code || '-').trim() || '-';
+
+    // Prevent duplicates within the same HTML using visitedNames; upgrade image if missing
+    if (visitedNames.has(normName)) {
+      const prevItem = extractedByNormName.get(normName);
+      if (prevItem) {
+        if (!prevItem.imageUrl && cleanImg) {
+          prevItem.imageUrl = cleanImg;
+        }
+        if ((prevItem.code === '-' || !prevItem.code) && cleanCode !== '-') {
+          prevItem.code = cleanCode;
+        }
+      }
+      return;
+    }
+    visitedNames.add(normName);
+
+    const inferred = forcedCat
+      ? {
+          category: forcedOptionMatch?.category || forcedCat,
+          department:
+            forcedDept ||
+            inferCategoryAndDepartment(cleanName, forcedCat, params.rawDepartment).department,
+        }
+      : inferCategoryAndDepartment(cleanName, params.rawCategory, params.rawDepartment);
+
     const pureUnit = extractPureUnit(params.quantiteRaw || cleanName);
-    const key = `${cleanName.toLowerCase()}__${cleanImg || ''}`;
-    if (seenKeys.has(key)) return;
-    seenKeys.add(key);
 
     idCounter += 1;
-    extracted.push({
+    const item: Product = {
       id: Date.now() + idCounter,
-      code: (params.code || '-').trim() || '-',
+      code: cleanCode,
       name: cleanName,
       department: inferred.department,
       category: inferred.category,
@@ -686,7 +1066,9 @@ export function extractProductsFromHtmlOrScript(rawInput: string): Product[] {
       barcodeP3: cleanBarcode(params.barcodeP3),
       imageUrl: cleanImg,
       isEnabled: true,
-    });
+    };
+    extracted.push(item);
+    extractedByNormName.set(normName, item);
   };
 
   // 1. Parse structured DOM first (including JSON-LD / __NEXT_DATA__ scripts inside HTML)
@@ -694,8 +1076,9 @@ export function extractProductsFromHtmlOrScript(rawInput: string): Product[] {
     try {
       const parser = new DOMParser();
       const doc = parser.parseFromString(rawInput, 'text/html');
+      const processedContainers = new Set<Element>();
 
-      // 1A. JSON-LD & embedded script state objects
+      // 1A. JSON-LD & embedded script state objects (strictly Product objects)
       const scriptItems = extractJsonLdProducts(doc);
       for (const item of scriptItems) {
         const imgRaw = Array.isArray(item.image)
@@ -719,27 +1102,91 @@ export function extractProductsFromHtmlOrScript(rawInput: string): Product[] {
         });
       }
 
-      // 1B. Product cards / containers
-      const cardSelectors =
-        '.product, .product-card, .product-item, [data-product], [data-product-id], [itemtype*="Product"], article, .card, div.item, li.item, tr';
-      doc.querySelectorAll(cardSelectors).forEach((el) => {
-        const titleEl = el.querySelector(
-          'h1, h2, h3, h4, h5, .product-title, .product-name, .title, .name, [itemprop="name"], a[title]'
-        );
+      // 1B. HTML Table Rows (<tr> / <td>) — require real product evidence (image, code/barcode, price, or product row)
+      doc.querySelectorAll('tr').forEach((tr) => {
+        if (tr.closest('thead, tfoot, nav, header, footer')) return;
+        if (tr.querySelector('th')) return;
+        const cells = Array.from(tr.querySelectorAll('td'));
+        if (cells.length === 0) return;
+
+        const imgEl = tr.querySelector('img');
+        const bestImg = extractBestImageFromDomElement(tr, imgEl);
+        let rowTitle = extractTitleFromContainer(tr, imgEl);
+
+        let rowCode = '-';
+        let rowBarcode = '';
+        let rowCat = extractContextCategoryHint(doc, tr);
+        let hasPriceOrUnit = false;
+
+        for (const td of cells) {
+          const tdText = (td.textContent || '').replace(/\s+/g, ' ').trim();
+          if (!tdText) continue;
+
+          if (/^\d{8,14}$/.test(tdText) && !rowBarcode) {
+            rowBarcode = tdText;
+            continue;
+          }
+          if (/^\d{3,6}$/.test(tdText) && rowCode === '-') {
+            rowCode = tdText;
+            continue;
+          }
+          if (/\b\d+(?:[.,]\d{1,2})?\s*(?:DH|MAD|€)\b|\b(?:au\s*kg|kg|pièce|500g)\b/i.test(tdText)) {
+            hasPriceOrUnit = true;
+          }
+          if (
+            !rowCat &&
+            EXTRACTOR_CATEGORY_OPTIONS.some(
+              (o) => normalizeSearchText(o.category) === normalizeSearchText(tdText)
+            )
+          ) {
+            rowCat = tdText;
+            continue;
+          }
+          if (!rowTitle && !isLikelyGenericTextOrPrice(tdText)) {
+            const candidateTitle = cleanExtractedProductName(tdText);
+            if (candidateTitle.length >= 3 && !isLikelyGenericTextOrPrice(candidateTitle)) {
+              rowTitle = candidateTitle;
+            }
+          }
+        }
+
+        const isExplicitProductRow =
+          Boolean(bestImg) ||
+          rowCode !== '-' ||
+          Boolean(rowBarcode) ||
+          hasPriceOrUnit ||
+          tr.matches('.product, .product-row, [data-product], [data-product-id]');
+
+        if (!rowTitle || !isExplicitProductRow) return;
+        processedContainers.add(tr);
+        pushExtractedItem({
+          code: rowCode,
+          name: rowTitle,
+          imageUrl: bestImg,
+          rawCategory: rowCat,
+          barcodeMarjane: rowBarcode || undefined,
+        });
+      });
+
+      // 1C. Product cards (.product-card, .product, article, etc.) — ignore nav/header/footer/category/promo wrappers
+      const strictCardSelectors =
+        '.product-card, .product-item, [data-product], [data-product-id], [itemtype*="Product"], .product:not(.product-list):not(.products)';
+      const genericCardSelectors = 'article, .card, div.item, li.item';
+
+      const handleCardElement = (el: Element, isStrictCard: boolean) => {
+        if (!isStrictCard && el.closest(NON_PRODUCT_CHROME_SELECTOR)) return;
+        if (el.matches('.category-card, .promo-card, .banner-card, .blog-card, .info-card, .nav-item')) return;
+        if (el.querySelector(strictCardSelectors)) return; // Skip parent grid/list wrappers
+        for (const prev of processedContainers) {
+          if (prev === el || prev.contains(el) || el.contains(prev)) return;
+        }
+
         const imgEl = el.querySelector('img');
-        const codeEl = el.querySelector('.code, .sku, [data-sku], [data-code], [itemprop="sku"]');
-
-        const rawTitle =
-          titleEl?.textContent?.trim() ||
-          titleEl?.getAttribute('title')?.trim() ||
-          imgEl?.getAttribute('alt')?.trim() ||
-          imgEl?.getAttribute('title')?.trim() ||
-          el.getAttribute('data-name') ||
-          '';
-
+        const rawTitle = extractTitleFromContainer(el, imgEl);
         const bestImg = extractBestImageFromDomElement(el, imgEl);
-        if (!rawTitle || (!bestImg && !titleEl)) return;
+        if (!rawTitle || isNonProductLabel(rawTitle)) return;
 
+        const codeEl = el.querySelector('.code, .sku, [data-sku], [data-code], [itemprop="sku"]');
         const code =
           codeEl?.textContent?.trim() ||
           codeEl?.getAttribute('data-sku') ||
@@ -747,6 +1194,17 @@ export function extractProductsFromHtmlOrScript(rawInput: string): Product[] {
           el.getAttribute('data-sku') ||
           el.getAttribute('data-code') ||
           '-';
+        const hasPriceOrAction = Boolean(
+          el.querySelector('.price, [itemprop="price"], [data-price], .add-to-cart, button[data-product]') ||
+            /\b\d+(?:[.,]\d{1,2})?\s*(?:DH|MAD|€)\b/i.test(el.textContent || '')
+        );
+
+        // Generic cards (article, .card, .item) MUST show clear product proof (image or SKU or price/cart)
+        if (!isStrictCard && !bestImg && code === '-' && !hasPriceOrAction) {
+          return;
+        }
+
+        processedContainers.add(el);
         const catHint = extractContextCategoryHint(doc, el);
         const barcodeAttr =
           el.getAttribute('data-barcode') ||
@@ -758,43 +1216,51 @@ export function extractProductsFromHtmlOrScript(rawInput: string): Product[] {
           name: rawTitle,
           imageUrl: bestImg,
           rawCategory: catHint,
-          barcodeMarjane: barcodeAttr,
+          barcodeMarjane: barcodeAttr || undefined,
         });
-      });
+      };
 
-      // 1C. Any remaining standalone <img> tags with descriptive alt/title & working URL
+      doc.querySelectorAll(strictCardSelectors).forEach((el) => handleCardElement(el, true));
+      doc.querySelectorAll(genericCardSelectors).forEach((el) => handleCardElement(el, false));
+
+      // 1D. Remaining standalone product blocks containing valid product <img> + nearby title
       doc.querySelectorAll('img').forEach((img) => {
-        const alt = img.getAttribute('alt')?.trim() || img.getAttribute('title')?.trim() || '';
-        if (!alt || alt.length < 3 || GARBAGE_TEXT_RE.test(alt)) return;
-        const bestImg = extractBestImageFromDomElement(img.parentElement, img);
-        if (!bestImg) return;
-        const alreadyHaveName = extracted.some(
-          (e) => e.name.toLowerCase() === cleanExtractedProductName(alt).toLowerCase() && e.imageUrl
-        );
-        if (!alreadyHaveName) {
-          pushExtractedItem({
-            name: alt,
-            imageUrl: bestImg,
-            rawCategory: extractContextCategoryHint(doc, img),
-          });
+        if (img.closest(NON_PRODUCT_CHROME_SELECTOR)) return;
+        for (const container of processedContainers) {
+          if (container.contains(img)) return;
         }
+        if (isNonProductImageElement(img)) return;
+
+        const bestImg = extractBestImageFromDomElement(img.parentElement, img);
+        if (!bestImg) return; // Pass 1D strictly requires a valid non-icon product image
+
+        const titleNearImg = findBlockTitleNearImage(img);
+        if (!titleNearImg || isNonProductLabel(titleNearImg)) return;
+
+        pushExtractedItem({
+          name: titleNearImg,
+          imageUrl: bestImg,
+          rawCategory: extractContextCategoryHint(doc, img.parentElement || img),
+        });
       });
     } catch {}
   }
 
-  // 2. Fallback standalone JSON blocks pasted without <script> tags
+  // 2. Fallback standalone JSON product objects pasted without <script> tags
   const jsonMatches = rawInput.match(/\{[^{}]{10,1500}\}/g);
   if (jsonMatches) {
     for (const block of jsonMatches) {
       try {
         if (block.includes('name') || block.includes('produit') || block.includes('title')) {
           const parsed = JSON.parse(block);
+          if (!isLikelyJsonProductNode(parsed, false)) continue;
           const name = parsed.produit || parsed.name || parsed.title || parsed.libelle;
           if (name && typeof name === 'string') {
             pushExtractedItem({
               code: String(parsed.code || parsed.sku || parsed.ref || parsed.id || '-'),
               name,
-              imageUrl: parsed.image_html || parsed.image_url || parsed.image || parsed.imageUrl || parsed.photo,
+              imageUrl:
+                parsed.image_html || parsed.image_url || parsed.image || parsed.imageUrl || parsed.photo,
               rawCategory: parsed.category || parsed.categorie || parsed['catégorie'],
               rawDepartment: parsed.department || parsed['département'],
               quantiteRaw: parsed.quantite,
@@ -811,27 +1277,31 @@ export function extractProductsFromHtmlOrScript(rawInput: string): Product[] {
     }
   }
 
-  // 3. Final regex fallback for raw HTML fragments if nothing matched yet
+  // 3. Final regex fallback for raw <img> product fragments if nothing matched yet
   if (extracted.length === 0) {
     const imgRegex = /<img[^>]+>/gi;
     let tagMatch;
     while ((tagMatch = imgRegex.exec(rawInput)) !== null) {
       const tag = tagMatch[0];
+      if (NON_PRODUCT_IMG_RE.test(tag)) continue;
       const altMatch = tag.match(/alt=["']([^"']+)["']/i);
-      const lazySrcMatch = tag.match(/(?:data-src|data-original|data-lazy-src|data-srcset)=["']([^"']+)["']/i);
+      const lazySrcMatch = tag.match(
+        /(?:data-src|data-original|data-lazy-src|data-srcset|srcset)=["']([^"']+)["']/i
+      );
       const srcMatch = tag.match(/\bsrc=["']([^"']+)["']/i);
       const rawName = altMatch?.[1] || '';
       const rawImg = lazySrcMatch?.[1] || srcMatch?.[1] || '';
-      if (rawName && rawImg) {
+      const validImg = normalizeCandidateImageUrl(rawImg);
+      if (rawName && validImg && !isNonProductLabel(rawName)) {
         pushExtractedItem({
           name: rawName,
-          imageUrl: rawImg,
+          imageUrl: validImg,
         });
       }
     }
   }
 
-  return extracted;
+  return sortProductsByCategoryAndName(extracted);
 }
 
 export interface MergeResult {
@@ -841,11 +1311,10 @@ export interface MergeResult {
 }
 
 /**
- * Merges extracted products with the existing catalog:
- * - New products -> ADD
- * - Existing product without image when HTML has working image -> UPDATE image & enrich generic category
- * - Existing product with different working image -> ADD variant
- * - Exact duplicate (same name + same image) -> SKIP
+ * Merges extracted products with the existing catalog using normalized names (accent/case/space-insensitive):
+ * - Existing product WITHOUT image ('sans') & HTML has image -> UPDATE image in place (never creates duplicate).
+ * - Existing product WITH image -> SKIP cleanly (counted as "Déjà à jour").
+ * - New product -> ADD with code: '-', barcodes undefined (saved as '0'), pure unit, sorted A → Z (category then name).
  */
 export function mergeExtractedProductsWithExisting(
   extracted: Product[],
@@ -855,59 +1324,71 @@ export function mergeExtractedProductsWithExisting(
   const updatedProductsMap = new Map<number, Product>();
   let skippedCount = 0;
 
-  const existingByName = new Map<string, Product[]>();
+  const isMissingImage = (url?: string) => {
+    const trimmed = (url || '').trim().toLowerCase();
+    return !trimmed || trimmed === 'sans' || trimmed === 'null' || trimmed === 'undefined';
+  };
+
+  // Build normalized lookup map without mutating caller's Product objects
+  const existingByNormName = new Map<string, Product[]>();
   for (const ep of existingProducts) {
-    const norm = ep.name.trim().toLowerCase();
-    const list = existingByName.get(norm) || [];
+    const norm = normalizeSearchText(ep.name || '');
+    if (!norm) continue;
+    const list = existingByNormName.get(norm) || [];
     list.push(ep);
-    existingByName.set(norm, list);
+    existingByNormName.set(norm, list);
   }
 
+  const enrichedExistingIds = new Set<number>();
+  const addedNormNames = new Set<string>();
+
   for (const item of extracted) {
-    const norm = item.name.trim().toLowerCase();
-    const existingMatches = existingByName.get(norm);
+    const norm = normalizeSearchText(item.name || '');
+    if (!norm) continue;
 
-    if (!existingMatches || existingMatches.length === 0) {
-      addedProducts.push(item);
-      existingByName.set(norm, [item]);
+    const existingMatches = existingByNormName.get(norm);
+
+    if (existingMatches && existingMatches.length > 0) {
+      // Check if any matching catalog product currently lacks an image
+      const missingImageMatch = existingMatches.find(
+        (ep) => !enrichedExistingIds.has(ep.id) && isMissingImage(ep.imageUrl)
+      );
+
+      if (missingImageMatch && !isMissingImage(item.imageUrl)) {
+        const updated: Product = {
+          ...missingImageMatch,
+          imageUrl: item.imageUrl,
+          category:
+            !missingImageMatch.category ||
+            GENERIC_CATEGORY_WORDS.has(normalizeSearchText(missingImageMatch.category))
+              ? item.category
+              : missingImageMatch.category,
+        };
+        updatedProductsMap.set(missingImageMatch.id, updated);
+        enrichedExistingIds.add(missingImageMatch.id);
+      } else {
+        // Product already exists with an image (or HTML had no image) -> "déjà à jour"
+        skippedCount++;
+      }
       continue;
     }
 
-    const exactImageMatch = existingMatches.find(
-      (ep) => (ep.imageUrl || '').trim() === (item.imageUrl || '').trim()
-    );
-
-    if (exactImageMatch) {
+    if (addedNormNames.has(norm)) {
       skippedCount++;
       continue;
     }
+    addedNormNames.add(norm);
 
-    const missingImageMatch = existingMatches.find((ep) => !ep.imageUrl || ep.imageUrl.trim() === '');
-    if (missingImageMatch && item.imageUrl && item.imageUrl.trim()) {
-      const updated: Product = {
-        ...missingImageMatch,
-        imageUrl: item.imageUrl,
-        category:
-          !missingImageMatch.category || GENERIC_CATEGORY_WORDS.has(normalizeSearchText(missingImageMatch.category))
-            ? item.category
-            : missingImageMatch.category,
-      };
-      updatedProductsMap.set(missingImageMatch.id, updated);
-      missingImageMatch.imageUrl = item.imageUrl;
-      continue;
-    }
-
-    if (item.imageUrl && item.imageUrl.trim()) {
-      addedProducts.push(item);
-      existingMatches.push(item);
-    } else {
-      skippedCount++;
-    }
+    addedProducts.push({
+      ...item,
+      code: (item.code || '-').trim() || '-',
+      quantite: item.quantite || extractPureUnit(item.name),
+    });
   }
 
   return {
-    addedProducts,
-    updatedProducts: Array.from(updatedProductsMap.values()),
+    addedProducts: sortProductsByCategoryAndName(addedProducts),
+    updatedProducts: sortProductsByCategoryAndName(Array.from(updatedProductsMap.values())),
     skippedCount,
   };
 }

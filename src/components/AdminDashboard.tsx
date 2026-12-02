@@ -66,6 +66,7 @@ import {
   extractProductsFromHtmlOrScript,
   mergeExtractedProductsWithExisting,
   exportProductsToCsv,
+  EXTRACTOR_CATEGORY_OPTIONS,
   MergeResult,
 } from '../utils/csvImporter';
 import { triggerCsvDownload } from '../utils/fileDownload';
@@ -115,6 +116,7 @@ export const AdminDashboard: React.FC = () => {
     toggleProductStatus,
     updateProduct,
     addProduct,
+    applyExtractedProductsBatch,
     duplicateProductsBulk,
     deleteProduct,
     deleteProductsBulk,
@@ -210,6 +212,8 @@ export const AdminDashboard: React.FC = () => {
   const [extractedPreview, setExtractedPreview] = useState<Product[]>([]);
   const [mergeResult, setMergeResult] = useState<MergeResult | null>(null);
   const [extractorMode, setExtractorMode] = useState<'html' | 'csv'>('html');
+  const [extractorCategoryOverride, setExtractorCategoryOverride] = useState<string>('AUTO');
+  const [isApplyingExtraction, setIsApplyingExtraction] = useState(false);
   const [copiedAlterSql, setCopiedAlterSql] = useState(false);
   const [cloudAction, setCloudAction] = useState<'idle' | 'push' | 'pull'>('idle');
   const [failedImgMap, setFailedImgMap] = useState<Record<string, string>>({});
@@ -827,20 +831,37 @@ export const AdminDashboard: React.FC = () => {
     });
   };
 
-  const handleProcessExtractor = () => {
-    if (!extractorText.trim()) return;
-    triggerHaptic('light');
+  const runExtractionWithCategory = (
+    rawText: string,
+    mode: 'html' | 'csv',
+    categoryOverride: string
+  ) => {
+    if (!rawText.trim()) return;
+
+    const selectedOpt =
+      categoryOverride !== 'AUTO'
+        ? EXTRACTOR_CATEGORY_OPTIONS.find((o) => o.category === categoryOverride)
+        : undefined;
 
     let list: Product[] = [];
-    if (extractorMode === 'csv') {
-      const res = parseProductsFromCsv(extractorText);
+    if (mode === 'csv') {
+      const res = parseProductsFromCsv(rawText);
       if (res.error) {
         showToast(`❌ ${res.error}`);
         return;
       }
-      list = res.products;
+      list = selectedOpt
+        ? res.products.map((p) => ({
+            ...p,
+            category: selectedOpt.category,
+            department: selectedOpt.department,
+          }))
+        : res.products;
     } else {
-      list = extractProductsFromHtmlOrScript(extractorText);
+      list = extractProductsFromHtmlOrScript(rawText, {
+        forcedCategory: categoryOverride,
+        forcedDepartment: selectedOpt?.department,
+      });
     }
 
     if (list.length === 0) {
@@ -855,28 +876,28 @@ export const AdminDashboard: React.FC = () => {
     setMergeResult(merge);
 
     showToast(
-      `🔍 ${list.length} détectés : +${merge.addedProducts.length} nouveaux, 📸 ${merge.updatedProducts.length} photos enrichies, ⏭️ ${merge.skippedCount} ignorés`
+      `🔍 ${list.length} détectés : +${merge.addedProducts.length} nouveaux, 📸 ${merge.updatedProducts.length} photos enrichies, ⏭️ ${merge.skippedCount} déjà à jour`
     );
   };
 
+  const handleProcessExtractor = () => {
+    if (!extractorText.trim()) return;
+    triggerHaptic('light');
+    runExtractionWithCategory(extractorText, extractorMode, extractorCategoryOverride);
+  };
+
   const handleApplyExtractedProducts = async () => {
-    if (!mergeResult && extractedPreview.length === 0) return;
+    if ((!mergeResult && extractedPreview.length === 0) || isApplyingExtraction) return;
+    setIsApplyingExtraction(true);
     triggerHaptic('success');
 
-    let addedCount = 0;
-    let updatedCount = 0;
+    try {
+      const toAdd = mergeResult ? mergeResult.addedProducts : extractedPreview;
+      const toUpdate = mergeResult ? mergeResult.updatedProducts : [];
 
-    if (mergeResult) {
-      // 1. Enrich existing products missing images
-      for (const up of mergeResult.updatedProducts) {
-        await updateProduct(up);
-        updatedCount++;
-      }
-
-      // 2. Add brand-new products or products with different images
-      for (const p of mergeResult.addedProducts) {
-        await addProduct({
-          code: p.code,
+      const result = await applyExtractedProductsBatch({
+        addedProducts: toAdd.map((p) => ({
+          code: p.code || '-',
           name: p.name,
           department: p.department,
           category: p.category,
@@ -889,44 +910,36 @@ export const AdminDashboard: React.FC = () => {
           barcodeP3: p.barcodeP3,
           imageUrl: p.imageUrl,
           isEnabled: true,
-        });
-        addedCount++;
+        })),
+        updatedProducts: toUpdate,
+      });
+
+      logAppEvent({
+        category: 'IMPORT_EXPORT',
+        action: extractorMode === 'csv' ? 'CSV_EXTRACTOR_APPLIED' : 'HTML_EXTRACTOR_APPLIED',
+        actorRole: 'Admin',
+        target: `+${result.addedCount} / ~${result.updatedCount}`,
+        details: `Extraction (${extractorMode.toUpperCase()}) : +${result.addedCount} articles ajoutés (tri A→Z), ${result.updatedCount} photos enrichies${result.supabaseSuccess ? ' · Sync Supabase OK' : ''}`,
+      }).catch(() => {});
+
+      if (result.supabaseSuccess) {
+        showToast(
+          `✅ Succès : +${result.addedCount} ajoutés (tri A→Z) & ${result.updatedCount} photos sauvegardées sur Supabase !`
+        );
+      } else {
+        showToast(
+          `⚠️ Enregistré localement (+${result.addedCount} / ${result.updatedCount} photos) · Erreur Supabase : ${result.supabaseError || 'sync'}`
+        );
       }
-    } else {
-      // Direct fallback
-      for (const p of extractedPreview) {
-        await addProduct({
-          code: p.code,
-          name: p.name,
-          department: p.department,
-          category: p.category,
-          quantite: p.quantite || extractPureUnit(p.name),
-          barcodeMarjane: p.barcodeMarjane,
-          barcodeP2: p.barcodeP2,
-          barcodeInterne: p.barcodeInterne,
-          barcodeMiniSecours: p.barcodeMiniSecours,
-          barcodeSecours: p.barcodeSecours,
-          barcodeP3: p.barcodeP3,
-          imageUrl: p.imageUrl,
-          isEnabled: true,
-        });
-        addedCount++;
-      }
+
+      setIsExtractorModalOpen(false);
+      setExtractorText('');
+      setExtractedPreview([]);
+      setMergeResult(null);
+      setExtractorCategoryOverride('AUTO');
+    } finally {
+      setIsApplyingExtraction(false);
     }
-
-    logAppEvent({
-      category: 'IMPORT_EXPORT',
-      action: extractorMode === 'csv' ? 'CSV_EXTRACTOR_APPLIED' : 'HTML_EXTRACTOR_APPLIED',
-      actorRole: 'Admin',
-      target: `+${addedCount} / ~${updatedCount}`,
-      details: `Extraction (${extractorMode.toUpperCase()}) : +${addedCount} articles ajoutés, ${updatedCount} photos enrichies`,
-    });
-
-    showToast(`✅ Succès : +${addedCount} articles ajoutés & ${updatedCount} photos mises à jour !`);
-    setIsExtractorModalOpen(false);
-    setExtractorText('');
-    setExtractedPreview([]);
-    setMergeResult(null);
   };
 
   const handleFileImport = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -941,8 +954,10 @@ export const AdminDashboard: React.FC = () => {
         setExtractorMode('csv');
         setIsExtractorModalOpen(true);
         const res = parseProductsFromCsv(content);
-        if (!res.error) {
+        if (!res.error && res.products.length > 0) {
+          const merge = mergeExtractedProductsWithExisting(res.products, products);
           setExtractedPreview(res.products);
+          setMergeResult(merge);
         }
       }
     };
@@ -2971,24 +2986,24 @@ ALTER TABLE api.products ADD COLUMN IF NOT EXISTS quantite TEXT DEFAULT 'pièce'
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-[11px] text-gray-700 dark:text-slate-300 font-medium">
                   <div className="flex items-start gap-1.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-1.5 shrink-0" />
-                    <span><strong>Nouveaux produits :</strong> Ajoutés automatiquement au catalogue avec leur photo et unité pure.</span>
+                    <span><strong>Nouveaux produits :</strong> Ajoutés (code: &apos;-&apos;, codes-barres: &apos;0&apos;), triés A → Z et insérés sur Supabase.</span>
                   </div>
                   <div className="flex items-start gap-1.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-blue-500 mt-1.5 shrink-0" />
-                    <span><strong>Produit sans image :</strong> Enrichi automatiquement avec la nouvelle photo trouvée dans le HTML.</span>
+                    <span><strong>Produit sans image (&apos;sans&apos;) :</strong> Enrichi avec la photo HTML sans doublon + MAJ Supabase.</span>
                   </div>
                   <div className="flex items-start gap-1.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-purple-500 mt-1.5 shrink-0" />
-                    <span><strong>Même nom, photo différente :</strong> Ajouté comme nouvelle variante du produit dans le dashboard.</span>
+                    <span><strong>Produit déjà avec image :</strong> Conservé tel quel et compté comme &laquo; Déjà à jour &raquo;.</span>
                   </div>
                   <div className="flex items-start gap-1.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-gray-400 mt-1.5 shrink-0" />
-                    <span><strong>Doublon identique :</strong> Même nom et même image déjà présents = ignoré automatiquement.</span>
+                    <span><strong>Anti-doublon HTML (visitedNames) :</strong> Zéro doublon dans le HTML, unités pures (kg / g / pièce).</span>
                   </div>
                 </div>
               </div>
 
-              {/* Mode Switcher */}
+              {/* Mode Switcher & Category Override Menu */}
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-1 bg-gray-100 dark:bg-slate-800 p-1 rounded-xl border border-gray-200 dark:border-slate-700">
                   <button
@@ -3024,16 +3039,40 @@ ALTER TABLE api.products ADD COLUMN IF NOT EXISTS quantite TEXT DEFAULT 'pièce'
                   </button>
                 </div>
 
-                {extractorMode === 'csv' && (
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="flex items-center gap-1 text-xs font-bold text-[#0759A4] dark:text-blue-400 hover:underline cursor-pointer"
-                  >
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>Charger un fichier .csv</span>
-                  </button>
-                )}
+                <div className="flex items-center gap-2 flex-wrap">
+                  <label className="flex items-center gap-1.5 text-[11px] font-bold text-gray-700 dark:text-slate-300">
+                    <span>Catégorie :</span>
+                    <select
+                      value={extractorCategoryOverride}
+                      onChange={(e) => {
+                        const nextCat = e.target.value;
+                        setExtractorCategoryOverride(nextCat);
+                        if (extractorText.trim() && mergeResult) {
+                          runExtractionWithCategory(extractorText, extractorMode, nextCat);
+                        }
+                      }}
+                      className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-xs font-bold text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0759A4] cursor-pointer"
+                    >
+                      <option value="AUTO">Auto-détection (Balises + Mots-clés)</option>
+                      {EXTRACTOR_CATEGORY_OPTIONS.map((opt) => (
+                        <option key={opt.category} value={opt.category}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  {extractorMode === 'csv' && (
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="flex items-center gap-1 text-xs font-bold text-[#0759A4] dark:text-blue-400 hover:underline cursor-pointer"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Charger un fichier .csv</span>
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* Textarea for pasting */}
@@ -3041,7 +3080,7 @@ ALTER TABLE api.products ADD COLUMN IF NOT EXISTS quantite TEXT DEFAULT 'pièce'
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-bold text-gray-700 dark:text-slate-300">
                     {extractorMode === 'html'
-                      ? 'Collez le code source HTML, cartes d’articles ou script de la page :'
+                      ? 'Collez le code source HTML (<table>, .product-card, <article>, .product, <img> + titre) :'
                       : 'Collez vos lignes CSV (12 colonnes) :'}
                   </span>
                   {extractorText && (
@@ -3064,8 +3103,8 @@ ALTER TABLE api.products ADD COLUMN IF NOT EXISTS quantite TEXT DEFAULT 'pièce'
                   onChange={(e) => setExtractorText(e.target.value)}
                   placeholder={
                     extractorMode === 'html'
-                      ? 'Collez ici le HTML ou script (ex: <div class="product"><img src="...jpg" alt="Banane 1kg">... ou JSON { "name": "...", "image": "..." })...'
-                      : 'code,produit,marjane,marjane 2,marjane Interne,marjane mini,marjane sec,marjane sec 2,image_html,département,catégorie,quantite\n6037,Banane 1kg,6111242400018,,,,,,https://example.com/banane.jpg,Frais,Fruits,kg'
+                      ? 'Collez ici du HTML (<table><tr><td>...</td></tr></table>, <div class="product-card"><img data-src="..." alt="Tomate 1kg"><h3>...</h3></div>, <article>, etc.)...'
+                      : 'code,produit,marjane,marjane 2,marjane Interne,marjane mini,marjane sec,marjane sec 2,image_html,département,catégorie,quantite\n6037,Banane 1kg,6111242400018,,,,,,https://example.com/banane.jpg,MARCHE,Fruits,kg'
                   }
                   className="w-full p-3 text-xs font-mono bg-gray-50 dark:bg-slate-800 rounded-xl border border-gray-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-[#0759A4] text-gray-900 dark:text-white"
                 />
@@ -3084,8 +3123,8 @@ ALTER TABLE api.products ADD COLUMN IF NOT EXISTS quantite TEXT DEFAULT 'pièce'
                 </button>
 
                 {mergeResult && (
-                  <span className="text-xs font-bold text-gray-500 dark:text-slate-400">
-                    Total détecté : {extractedPreview.length} articles
+                  <span className="text-xs font-bold text-gray-500 dark:text-slate-400 tabular-nums">
+                    Total unique détecté : {extractedPreview.length} articles
                   </span>
                 )}
               </div>
@@ -3097,7 +3136,7 @@ ALTER TABLE api.products ADD COLUMN IF NOT EXISTS quantite TEXT DEFAULT 'pièce'
                     <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 block">
                       Nouveaux à Ajouter
                     </span>
-                    <span className="text-lg font-black text-emerald-900 dark:text-emerald-200">
+                    <span className="text-lg font-black text-emerald-900 dark:text-emerald-200 tabular-nums">
                       +{mergeResult.addedProducts.length}
                     </span>
                   </div>
@@ -3106,16 +3145,16 @@ ALTER TABLE api.products ADD COLUMN IF NOT EXISTS quantite TEXT DEFAULT 'pièce'
                     <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300 block">
                       Photos Enrichies
                     </span>
-                    <span className="text-lg font-black text-blue-900 dark:text-blue-200">
+                    <span className="text-lg font-black text-blue-900 dark:text-blue-200 tabular-nums">
                       🔄 {mergeResult.updatedProducts.length}
                     </span>
                   </div>
 
                   <div className="p-2.5 rounded-xl bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-center">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-gray-600 dark:text-slate-400 block">
-                      Doublons Ignorés
+                      Déjà à jour
                     </span>
-                    <span className="text-lg font-black text-gray-900 dark:text-white">
+                    <span className="text-lg font-black text-gray-900 dark:text-white tabular-nums">
                       ⏭️ {mergeResult.skippedCount}
                     </span>
                   </div>
@@ -3127,7 +3166,7 @@ ALTER TABLE api.products ADD COLUMN IF NOT EXISTS quantite TEXT DEFAULT 'pièce'
                 <div className="space-y-2 pt-2 border-t border-gray-100 dark:border-slate-800">
                   <div className="flex items-center justify-between">
                     <h4 className="text-xs font-black text-gray-900 dark:text-white uppercase tracking-wider">
-                      Aperçu des fiches à enregistrer ({mergeResult.addedProducts.length + mergeResult.updatedProducts.length}) :
+                      Aperçu des fiches à enregistrer (Tri A → Z · {mergeResult.addedProducts.length + mergeResult.updatedProducts.length}) :
                     </h4>
                   </div>
                   <div className="max-h-[230px] overflow-y-auto rounded-xl border border-gray-200 dark:border-slate-700">
@@ -3162,8 +3201,8 @@ ALTER TABLE api.products ADD COLUMN IF NOT EXISTS quantite TEXT DEFAULT 'pièce'
                                   }
                                 />
                               ) : (
-                                <div className="w-8 h-8 rounded bg-gray-100 dark:bg-slate-800 flex items-center justify-center text-gray-400">
-                                  <ShoppingBag className="w-3.5 h-3.5" />
+                                <div className="w-8 h-8 rounded bg-gray-100 dark:bg-slate-800 flex items-center justify-center text-[9px] font-mono font-bold text-gray-400" title="sans image">
+                                  sans
                                 </div>
                               )}
                             </td>
@@ -3232,8 +3271,8 @@ ALTER TABLE api.products ADD COLUMN IF NOT EXISTS quantite TEXT DEFAULT 'pièce'
                                   }
                                 />
                               ) : (
-                                <div className="w-8 h-8 rounded bg-gray-100 dark:bg-slate-800 flex items-center justify-center text-gray-400">
-                                  <ShoppingBag className="w-3.5 h-3.5" />
+                                <div className="w-8 h-8 rounded bg-gray-100 dark:bg-slate-800 flex items-center justify-center text-[9px] font-mono font-bold text-gray-400" title="sans image">
+                                  sans
                                 </div>
                               )}
                             </td>
@@ -3295,14 +3334,24 @@ ALTER TABLE api.products ADD COLUMN IF NOT EXISTS quantite TEXT DEFAULT 'pièce'
               <button
                 type="button"
                 onClick={handleApplyExtractedProducts}
-                disabled={!mergeResult || (mergeResult.addedProducts.length === 0 && mergeResult.updatedProducts.length === 0)}
+                disabled={
+                  isApplyingExtraction ||
+                  !mergeResult ||
+                  (mergeResult.addedProducts.length === 0 && mergeResult.updatedProducts.length === 0)
+                }
                 className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-md transition disabled:opacity-40 cursor-pointer flex items-center gap-1.5"
               >
-                <Check className="w-4 h-4" />
+                {isApplyingExtraction ? (
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Check className="w-4 h-4" />
+                )}
                 <span>
-                  {mergeResult
-                    ? `Enregistrer (+${mergeResult.addedProducts.length} nouveaux, 📸 ${mergeResult.updatedProducts.length} photos)`
-                    : 'Enregistrer au catalogue'}
+                  {isApplyingExtraction
+                    ? 'Enregistrement & Sync Supabase...'
+                    : mergeResult
+                      ? `Enregistrer & Sync Supabase (+${mergeResult.addedProducts.length} nouveaux, 📸 ${mergeResult.updatedProducts.length} photos)`
+                      : 'Enregistrer au catalogue'}
                 </span>
               </button>
             </div>

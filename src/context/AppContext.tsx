@@ -11,7 +11,11 @@ import {
   GuideConfig,
 } from '../types';
 import { INITIAL_PRODUCTS } from '../data/initialProducts';
-import { parseProductsFromCsv, exportProductsToCsv } from '../utils/csvImporter';
+import {
+  parseProductsFromCsv,
+  exportProductsToCsv,
+  sortProductsByCategoryAndName,
+} from '../utils/csvImporter';
 import {
   hasValidProductCode,
   hasProductBarcodes,
@@ -131,6 +135,15 @@ interface AppContextType {
   toggleProductStatus: (id: number) => Promise<void>;
   updateProduct: (updated: Product) => Promise<void>;
   addProduct: (newProduct: Omit<Product, 'id'>) => Promise<void>;
+  applyExtractedProductsBatch: (params: {
+    addedProducts: Omit<Product, 'id'>[];
+    updatedProducts: Product[];
+  }) => Promise<{
+    addedCount: number;
+    updatedCount: number;
+    supabaseSuccess: boolean;
+    supabaseError?: string;
+  }>;
   duplicateProductsBulk: (ids: number[]) => Promise<Product[]>;
   deleteProduct: (id: number) => Promise<void>;
   deleteProductsBulk: (ids: number[]) => Promise<number>;
@@ -1356,6 +1369,76 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [showToast]
   );
 
+  const applyExtractedProductsBatch = useCallback(
+    async (params: {
+      addedProducts: Omit<Product, 'id'>[];
+      updatedProducts: Product[];
+    }) => {
+      if (!requireAdmin('applyExtractedProductsBatch')) {
+        return {
+          addedCount: 0,
+          updatedCount: 0,
+          supabaseSuccess: false,
+          supabaseError: 'Action réservée à l’Administrateur.',
+        };
+      }
+
+      const { addedProducts, updatedProducts } = params;
+      const updatedById = new Map<number, Product>();
+      for (const up of updatedProducts) {
+        const sanitizedImg = up.imageUrl ? sanitizeImageUrl(up.imageUrl) : undefined;
+        updatedById.set(up.id, {
+          ...up,
+          imageUrl: sanitizedImg || undefined,
+        });
+      }
+
+      let nextId = productsRef.current.reduce((max, p) => Math.max(max, p.id), 0) + 1;
+      const newItemsWithIds: Product[] = addedProducts.map((np) => {
+        const sanitizedImg = np.imageUrl ? sanitizeImageUrl(np.imageUrl) : undefined;
+        return {
+          ...np,
+          id: nextId++,
+          code: (np.code || '-').trim() || '-',
+          imageUrl: sanitizedImg || undefined,
+          isEnabled: true,
+        };
+      });
+
+      const mergedSorted = sortProductsByCategoryAndName([
+        ...productsRef.current.map((p) => updatedById.get(p.id) || p),
+        ...newItemsWithIds,
+      ]);
+
+      setProducts(mergedSorted);
+      try {
+        localStorage.setItem(STORAGE_KEY_PRODUCTS, JSON.stringify(mergedSorted));
+      } catch {}
+
+      const changedRows: Product[] = [
+        ...Array.from(updatedById.values()),
+        ...newItemsWithIds,
+      ];
+
+      let supabaseSuccess = true;
+      let supabaseError: string | undefined;
+
+      if (changedRows.length > 0) {
+        const res = await seedProductsToSupabase(changedRows);
+        supabaseSuccess = res.success;
+        supabaseError = res.error;
+      }
+
+      return {
+        addedCount: newItemsWithIds.length,
+        updatedCount: updatedById.size,
+        supabaseSuccess,
+        supabaseError,
+      };
+    },
+    [requireAdmin]
+  );
+
   const duplicateProductsBulk = useCallback(
     async (ids: number[]): Promise<Product[]> => {
       if (!requireAdmin('duplicateProductsBulk')) return [];
@@ -2241,6 +2324,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         toggleProductStatus,
         updateProduct,
         addProduct,
+        applyExtractedProductsBatch,
         duplicateProductsBulk,
         deleteProduct,
         deleteProductsBulk,

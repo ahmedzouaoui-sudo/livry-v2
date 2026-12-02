@@ -10,7 +10,6 @@ import {
   Check,
   Plus,
   ShoppingBag,
-  Lock,
   HeartHandshake,
   ChevronRight,
   FileText,
@@ -37,7 +36,6 @@ import {
 } from '../utils/productUtils';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
 import { ProductEditModal } from './ProductEditModal';
-import { AdminAuthModal } from './AdminAuthModal';
 import { triggerHaptic } from '../utils/haptics';
 
 // WhatsApp Contact Configuration
@@ -139,7 +137,6 @@ interface SuggestOneScreenProps {
 export const SuggestOneScreen: React.FC<SuggestOneScreenProps> = () => {
   const {
     role,
-    setRole,
     products,
     updateProduct,
     showToast,
@@ -154,19 +151,11 @@ export const SuggestOneScreen: React.FC<SuggestOneScreenProps> = () => {
   // Admin Direct In-Place Edit state
   const [editingProductForAdmin, setEditingProductForAdmin] = useState<Product | null>(null);
 
-  // Admin auth modal (for quick unlock in Aidez-nous)
-  const [isPinModalOpen, setIsPinModalOpen] = useState(false);
-  const [pendingAdminProduct, setPendingAdminProduct] = useState<Product | null>(null);
-
   const handleAdminEditClick = (p: Product, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
+    if (role !== 'Admin') return;
     triggerHaptic('light');
-    if (role === 'Admin') {
-      setEditingProductForAdmin(p);
-    } else {
-      setPendingAdminProduct(p);
-      setIsPinModalOpen(true);
-    }
+    setEditingProductForAdmin(p);
   };
 
   // Mode toggles: 'screen' (Capture) vs 'text' (Texte)
@@ -619,7 +608,7 @@ export const SuggestOneScreen: React.FC<SuggestOneScreenProps> = () => {
           ) : editingExistingProduct ? (
             <div className="glass-surface rounded-[22px] p-4 sm:p-6 space-y-4">
               {/* Admin Direct Edit Banner in Aidez-nous Form */}
-              {role === 'Admin' ? (
+              {role === 'Admin' && (
                 <div className="bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 rounded-[14px] p-2.5 sm:p-3 flex items-center justify-between gap-2 shadow-2xs">
                   <div className="flex items-center gap-2 min-w-0">
                     <Shield className="w-4 h-4 text-[#0759A4] dark:text-blue-400 shrink-0" />
@@ -637,18 +626,6 @@ export const SuggestOneScreen: React.FC<SuggestOneScreenProps> = () => {
                   >
                     <Edit3 className="w-3.5 h-3.5" />
                     <span>Modifier l&apos;article</span>
-                  </button>
-                </div>
-              ) : (
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => handleAdminEditClick(editingExistingProduct)}
-                    className="flex items-center gap-1 px-2.5 py-1 rounded-[10px] bg-gray-100 hover:bg-gray-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-gray-600 dark:text-slate-300 text-xs font-bold transition cursor-pointer border border-gray-200 dark:border-slate-700"
-                    title="Déverrouiller le mode Admin pour modifier cet article"
-                  >
-                    <Lock className="w-3 h-3 text-gray-400" />
-                    <span className="text-[10px]">Modifier (Admin)</span>
                   </button>
                 </div>
               )}
@@ -677,7 +654,7 @@ export const SuggestOneScreen: React.FC<SuggestOneScreenProps> = () => {
 
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1.5 text-[10px] font-bold text-gray-400 uppercase tracking-wider">
-                    <Lock className="w-3 h-3 text-gray-400 shrink-0" />
+                    <ShoppingBag className="w-3 h-3 text-gray-400 shrink-0" />
                     <span>NOM DE PRODUIT DEPUIS L&apos;APP</span>
                   </div>
                   <h3 className="text-sm sm:text-base font-black text-gray-900 dark:text-white truncate">
@@ -1207,16 +1184,18 @@ NOM DE PRODUIT : ${productName.trim() || '-'}`}
                   >
                     {/* 1. White Image Thumbnail Box */}
                     <div className="relative w-full aspect-square rounded-[12px] bg-white border border-black/5 flex items-center justify-center overflow-hidden mb-2 p-2 shadow-2xs">
-                      {/* Admin Edit Shortcut Button */}
-                      <button
-                        type="button"
-                        onClick={(e) => handleAdminEditClick(p, e)}
-                        className="absolute top-1 left-1 px-1.5 py-0.5 rounded-[6px] bg-gray-900 hover:bg-black text-white font-black text-[9px] shadow-sm flex items-center gap-1 active:scale-95 transition cursor-pointer z-10"
-                        title="Modifier directement cet article (Admin)"
-                      >
-                        <Edit3 className="w-2.5 h-2.5 text-white" />
-                        <span>{role === 'Admin' ? 'Modifier' : 'Admin'}</span>
-                      </button>
+                      {/* Admin Edit Shortcut Button (only visible to Admins) */}
+                      {role === 'Admin' && (
+                        <button
+                          type="button"
+                          onClick={(e) => handleAdminEditClick(p, e)}
+                          className="absolute top-1 left-1 px-1.5 py-0.5 rounded-[6px] bg-gray-900 hover:bg-black text-white font-black text-[9px] shadow-sm flex items-center gap-1 active:scale-95 transition cursor-pointer z-10"
+                          title="Modifier directement cet article (Admin)"
+                        >
+                          <Edit3 className="w-2.5 h-2.5 text-white" />
+                          <span>Modifier</span>
+                        </button>
+                      )}
 
                       {p.imageUrl && failedImgMap[p.id] !== p.imageUrl ? (
                         <img
@@ -1339,27 +1318,6 @@ NOM DE PRODUIT : ${productName.trim() || '-'}`}
           }}
         />
       )}
-
-      {/* Admin Auth Modal for Aidez-nous */}
-      <AdminAuthModal
-        isOpen={isPinModalOpen}
-        title="Modifier cet Article (Admin)"
-        subtitle="Entrez le mot de passe Admin / Data pour modifier cette fiche produit directement"
-        submitLabel="Déverrouiller & Modifier"
-        onClose={() => {
-          setIsPinModalOpen(false);
-          setPendingAdminProduct(null);
-        }}
-        onSuccess={() => {
-          setRole('Admin');
-          setIsPinModalOpen(false);
-          showToast('🔒 Mode Administrateur déverrouillé !');
-          if (pendingAdminProduct) {
-            setEditingProductForAdmin(pendingAdminProduct);
-            setPendingAdminProduct(null);
-          }
-        }}
-      />
     </div>
   );
 };

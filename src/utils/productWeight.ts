@@ -87,20 +87,37 @@ export function extractProductUnitInfo(productName: string): ProductUnitInfo {
  */
 export function extractPureUnit(nameOrUnitRaw: string | undefined): 'kg' | 'g' | 'pièce' {
   if (!nameOrUnitRaw) return 'pièce';
-  const clean = String(nameOrUnitRaw).toLowerCase().trim();
+  const clean = String(nameOrUnitRaw).toLowerCase().replace(/\s+/g, ' ').trim();
 
   // Pure unit match without numbers
-  if (clean === 'kg' || clean === 'kilo' || clean === 'kilogramme') return 'kg';
-  if (clean === 'g' || clean === 'gramme' || clean === 'gr') return 'g';
-  if (clean === 'pièce' || clean === 'piece' || clean === 'pc' || clean === 'unite' || clean === 'unité') return 'pièce';
+  if (clean === 'kg' || clean === 'kilo' || clean === 'kilos' || clean === 'kilogramme' || clean === 'kilogrammes') {
+    return 'kg';
+  }
+  if (clean === 'g' || clean === 'gr' || clean === 'gramme' || clean === 'grammes') {
+    return 'g';
+  }
+  if (clean === 'pièce' || clean === 'piece' || clean === 'pc' || clean === 'unite' || clean === 'unité' || clean === 'à la pièce' || clean === 'a la piece') {
+    return 'pièce';
+  }
 
-  // Detect kg in title (e.g., "Banane 1kg", "Pommes au kg")
-  if (/\b\d*(?:[.,]\d+)?\s*kg\b/i.test(clean) || clean.includes('kg') || clean.includes('/kg') || clean.includes('au kg')) {
+  // Detect kg / kilo / au kg in title (e.g., "Banane 1kg", "Tomate au kilo", "Pommes au kg", "1,5 kilo")
+  if (
+    /\b\d*(?:[.,]\d+)?\s*(?:kg|kilo|kilos|kilogramme|kilogrammes)\b/i.test(clean) ||
+    clean.includes('/kg') ||
+    clean.includes('/ kg') ||
+    clean.includes('au kg') ||
+    clean.includes('le kg') ||
+    clean.includes('au kilo') ||
+    clean.includes('le kilo')
+  ) {
     return 'kg';
   }
 
-  // Detect grams in title (e.g., "Fromage 200g", "Pâte 500g")
-  if (/\b\d+\s*g\b/i.test(clean) || /\b\d+\s*gr\b/i.test(clean)) {
+  // Detect grams / gramme in title (e.g., "Fromage 200g", "Pâte 500 g", "Epices 100 grammes")
+  if (
+    /\b\d+\s*(?:g|gr|gramme|grammes)\b/i.test(clean) ||
+    /\b(?:gramme|grammes)\b/i.test(clean)
+  ) {
     return 'g';
   }
 

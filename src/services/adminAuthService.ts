@@ -145,6 +145,10 @@ function saveLocalAuthConfig(cfg: AdminAuthConfig): void {
   } catch {}
 }
 
+function getFallbackClient() {
+  return activeSchema === 'api' ? supabasePublic : supabaseApi;
+}
+
 /**
  * Syncs Admin passcode hash config from Supabase so changing the Data password
  * takes effect across devices without hardcoding secrets in client code.
@@ -153,48 +157,49 @@ export async function syncAdminAuthConfigFromCloud(): Promise<AdminAuthConfig | 
   const local = getLocalAuthConfig();
   if (typeof navigator !== 'undefined' && !navigator.onLine) return local;
 
-  try {
-    const client = getClient();
-    const { data, error } = await client
-      .from('tips')
-      .select('content')
-      .eq('id', ADMIN_AUTH_CLOUD_ID)
-      .maybeSingle();
+  const clients = [getClient(), getFallbackClient()];
+  for (const client of clients) {
+    try {
+      const { data, error } = await client
+        .from('tips')
+        .select('content')
+        .eq('id', ADMIN_AUTH_CLOUD_ID)
+        .maybeSingle();
 
-    if (!error && data?.content) {
-      const remote = JSON.parse(data.content) as AdminAuthConfig;
-      if (remote?.saltHex && remote?.hashHex) {
-        if (!local || (remote.version || 0) >= (local.version || 0)) {
-          saveLocalAuthConfig(remote);
-          return remote;
+      if (!error && data?.content) {
+        const remote = JSON.parse(data.content) as AdminAuthConfig;
+        if (remote?.saltHex && remote?.hashHex) {
+          if (!local || (remote.version || 0) >= (local.version || 0)) {
+            saveLocalAuthConfig(remote);
+            return remote;
+          }
         }
       }
-    }
-  } catch {}
+    } catch {}
+  }
 
   return local;
 }
 
 async function pushAuthConfigToCloud(cfg: AdminAuthConfig): Promise<void> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-  try {
-    const client = getClient();
-    await client.from('tips').upsert(
-      {
-        id: ADMIN_AUTH_CLOUD_ID,
-        title: 'Configuration Sécurité Admin',
-        content: JSON.stringify(cfg),
-        category: ADMIN_AUTH_CLOUD_CATEGORY,
-        author_role: 'Admin',
-        author_name: cfg.updatedByDeviceId,
-        created_at: cfg.updatedAt,
-        likes: 0,
-        image_url: '',
-        target_audience: 'Admin',
-      },
-      { onConflict: 'id' }
-    );
-  } catch {}
+  const payload = {
+    id: ADMIN_AUTH_CLOUD_ID,
+    title: 'Configuration Sécurité Admin',
+    content: JSON.stringify(cfg),
+    category: ADMIN_AUTH_CLOUD_CATEGORY,
+    author_role: 'Admin',
+    author_name: cfg.updatedByDeviceId,
+    created_at: cfg.updatedAt,
+    likes: 0,
+    image_url: '',
+    target_audience: 'Admin',
+  };
+  for (const client of [getClient(), getFallbackClient()]) {
+    try {
+      await client.from('tips').upsert(payload, { onConflict: 'id' });
+    } catch {}
+  }
 }
 
 export function getAttemptState(): AuthAttemptState {
