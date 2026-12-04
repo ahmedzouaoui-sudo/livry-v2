@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Shield, Lock, X, Eye, EyeOff, KeyRound, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { Shield, Lock, X, Eye, EyeOff, KeyRound, AlertTriangle, CheckCircle2, RefreshCw } from 'lucide-react';
 import { triggerHaptic } from '../utils/haptics';
 import {
-  checkIsAdminPasswordConfigured,
+  checkAdminAuthAvailability,
   getRemainingLockoutSeconds,
   setupInitialAdminPassword,
   verifyAdminPassword,
@@ -27,6 +27,7 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
 }) => {
   const [isLoadingState, setIsLoadingState] = useState(true);
   const [isFirstRunSetup, setIsFirstRunSetup] = useState(false);
+  const [cloudError, setCloudError] = useState<string | null>(null);
 
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -36,38 +37,69 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const inputRef = useRef<HTMLInputElement>(null);
+  const focusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const loadAuthState = useCallback(async (isCancelled?: () => boolean) => {
+    setIsLoadingState(true);
+    setCloudError(null);
+    try {
+      const availability = await checkAdminAuthAvailability();
+      if (isCancelled?.()) return;
+
+      if (!availability.configured && !availability.cloudReachable) {
+        setIsFirstRunSetup(false);
+        setCloudError(
+          availability.error ||
+            'Connexion Internet requise pour vérifier l’accès Administrateur.'
+        );
+        setIsLoadingState(false);
+        return;
+      }
+
+      setIsFirstRunSetup(!availability.configured && availability.cloudReachable);
+      setLockoutSeconds(getRemainingLockoutSeconds());
+      setIsLoadingState(false);
+      if (focusTimerRef.current) clearTimeout(focusTimerRef.current);
+      focusTimerRef.current = setTimeout(() => inputRef.current?.focus(), 80);
+    } catch {
+      if (!isCancelled?.()) {
+        setIsFirstRunSetup(false);
+        setCloudError('Erreur de vérification sécurité. Vérifiez votre connexion.');
+        setIsLoadingState(false);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     if (!isOpen) {
+      if (focusTimerRef.current) clearTimeout(focusTimerRef.current);
       setPassword('');
       setConfirmPassword('');
       setErrorMsg(null);
+      setCloudError(null);
       setShowPassword(false);
       return;
     }
 
     let cancelled = false;
-    setIsLoadingState(true);
-
-    checkIsAdminPasswordConfigured()
-      .then((configured) => {
-        if (cancelled) return;
-        setIsFirstRunSetup(!configured);
-        setLockoutSeconds(getRemainingLockoutSeconds());
-        setIsLoadingState(false);
-        setTimeout(() => inputRef.current?.focus(), 80);
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setIsLoadingState(false);
-          setTimeout(() => inputRef.current?.focus(), 80);
-        }
-      });
+    loadAuthState(() => cancelled);
 
     return () => {
       cancelled = true;
+      if (focusTimerRef.current) clearTimeout(focusTimerRef.current);
     };
-  }, [isOpen]);
+  }, [isOpen, loadAuthState]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isSubmitting) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, isSubmitting, onClose]);
 
   useEffect(() => {
     if (!isOpen || lockoutSeconds <= 0) return;
@@ -85,7 +117,7 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSubmitting || lockoutSeconds > 0) return;
+    if (isSubmitting || lockoutSeconds > 0 || cloudError) return;
 
     setErrorMsg(null);
     setIsSubmitting(true);
@@ -151,7 +183,7 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
           </h3>
           <p className="text-[11px] text-gray-500 dark:text-slate-400 leading-relaxed max-w-[290px]">
             {isFirstRunSetup
-              ? 'Ancien code supprimé pour votre sécurité. Définissez maintenant votre nouveau mot de passe Administrateur (min. 6 caractères).'
+              ? 'Aucun mot de passe n’est encore configuré. Définissez maintenant votre mot de passe Administrateur (min. 6 caractères).'
               : subtitle}
           </p>
         </div>
@@ -159,6 +191,24 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
         {isLoadingState ? (
           <div className="py-6 text-center text-xs font-bold text-gray-400">
             Vérification sécurité en cours...
+          </div>
+        ) : cloudError ? (
+          <div className="space-y-3 py-2">
+            <div className="flex items-start gap-2 text-xs font-bold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded-xl p-3">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+              <span>{cloudError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('light');
+                loadAuthState();
+              }}
+              className="w-full py-2.5 rounded-[14px] bg-[#0759A4] hover:bg-blue-700 text-white font-black text-xs shadow-md active:scale-95 transition cursor-pointer flex items-center justify-center gap-1.5"
+            >
+              <RefreshCw className="w-4 h-4" />
+              <span>Réessayer</span>
+            </button>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-3">

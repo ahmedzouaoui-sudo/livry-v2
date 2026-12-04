@@ -680,10 +680,43 @@ function normalizeCandidateImageUrl(rawUrl?: string | null): string | undefined 
     candidate = `https:${candidate}`;
   } else if (candidate.startsWith('/image/upload/') || candidate.startsWith('/v1')) {
     candidate = `https://res.cloudinary.com/dcphm6bor${candidate}`;
+  } else if (candidate.startsWith('/images/pim/')) {
+    candidate = `https://cdnblob.marjane.ma${candidate}`;
   }
 
   if (PLACEHOLDER_IMG_RE.test(candidate)) return undefined;
   return cleanImageUrl(candidate);
+}
+
+/**
+ * Checks whether an image URL belongs to official Marjane CDNs
+ * (marjane.ma / cdnblob.marjane.ma / marjanemall.ma / res.cloudinary.com/dcphm6bor).
+ */
+export function isMarjaneImageUrl(url?: string): boolean {
+  const trimmed = (url || '').trim();
+  if (!trimmed) return false;
+  const lower = trimmed.toLowerCase();
+  if (lower === 'sans' || lower === 'null' || lower === 'undefined') return false;
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'marjane.ma' ||
+      host.endsWith('.marjane.ma') ||
+      host === 'marjanemall.ma' ||
+      host.endsWith('.marjanemall.ma')
+    ) {
+      return true;
+    }
+    if (host === 'res.cloudinary.com' && parsed.pathname.toLowerCase().startsWith('/dcphm6bor/')) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 function pickBestSrcsetUrl(srcset: string): string | undefined {
@@ -1024,11 +1057,11 @@ export function extractProductsFromHtmlOrScript(
       rawCandidateImg && !NON_PRODUCT_IMG_RE.test(rawCandidateImg) ? rawCandidateImg : undefined;
     const cleanCode = (params.code || '-').trim() || '-';
 
-    // Prevent duplicates within the same HTML using visitedNames; upgrade image if missing
+    // Prevent duplicates within the same HTML using visitedNames; upgrade image if missing or non-Marjane
     if (visitedNames.has(normName)) {
       const prevItem = extractedByNormName.get(normName);
       if (prevItem) {
-        if (!prevItem.imageUrl && cleanImg) {
+        if (cleanImg && (!prevItem.imageUrl || (!isMarjaneImageUrl(prevItem.imageUrl) && isMarjaneImageUrl(cleanImg)))) {
           prevItem.imageUrl = cleanImg;
         }
         if ((prevItem.code === '-' || !prevItem.code) && cleanCode !== '-') {
@@ -1307,13 +1340,14 @@ export function extractProductsFromHtmlOrScript(
 export interface MergeResult {
   addedProducts: Product[];
   updatedProducts: Product[];
+  replacedNonMarjaneIds: number[];
   skippedCount: number;
 }
 
 /**
  * Merges extracted products with the existing catalog using normalized names (accent/case/space-insensitive):
- * - Existing product WITHOUT image ('sans') & HTML has image -> UPDATE image in place (never creates duplicate).
- * - Existing product WITH image -> SKIP cleanly (counted as "Déjà à jour").
+ * - Existing product WITHOUT image ('sans') OR with a non-Marjane image & HTML has a replacement image -> UPDATE image in place (removes old non-Marjane URL, never creates duplicate).
+ * - Existing product WITH a valid Marjane image -> SKIP cleanly (counted as "Déjà à jour").
  * - New product -> ADD with code: '-', barcodes undefined (saved as '0'), pure unit, sorted A → Z (category then name).
  */
 export function mergeExtractedProductsWithExisting(
@@ -1322,6 +1356,7 @@ export function mergeExtractedProductsWithExisting(
 ): MergeResult {
   const addedProducts: Product[] = [];
   const updatedProductsMap = new Map<number, Product>();
+  const replacedNonMarjaneIds = new Set<number>();
   let skippedCount = 0;
 
   const isMissingImage = (url?: string) => {
@@ -1349,25 +1384,37 @@ export function mergeExtractedProductsWithExisting(
     const existingMatches = existingByNormName.get(norm);
 
     if (existingMatches && existingMatches.length > 0) {
-      // Check if any matching catalog product currently lacks an image
-      const missingImageMatch = existingMatches.find(
-        (ep) => !enrichedExistingIds.has(ep.id) && isMissingImage(ep.imageUrl)
+      // Check if any matching catalog product lacks an image OR currently uses a non-Marjane image
+      const targetToUpdate = existingMatches.find(
+        (ep) =>
+          !enrichedExistingIds.has(ep.id) &&
+          (isMissingImage(ep.imageUrl) || !isMarjaneImageUrl(ep.imageUrl))
       );
 
-      if (missingImageMatch && !isMissingImage(item.imageUrl)) {
+      if (
+        targetToUpdate &&
+        !isMissingImage(item.imageUrl) &&
+        item.imageUrl !== targetToUpdate.imageUrl
+      ) {
+        const hadNonMarjaneImage =
+          !isMissingImage(targetToUpdate.imageUrl) && !isMarjaneImageUrl(targetToUpdate.imageUrl);
+        if (hadNonMarjaneImage) {
+          replacedNonMarjaneIds.add(targetToUpdate.id);
+        }
+
         const updated: Product = {
-          ...missingImageMatch,
+          ...targetToUpdate,
           imageUrl: item.imageUrl,
           category:
-            !missingImageMatch.category ||
-            GENERIC_CATEGORY_WORDS.has(normalizeSearchText(missingImageMatch.category))
+            !targetToUpdate.category ||
+            GENERIC_CATEGORY_WORDS.has(normalizeSearchText(targetToUpdate.category))
               ? item.category
-              : missingImageMatch.category,
+              : targetToUpdate.category,
         };
-        updatedProductsMap.set(missingImageMatch.id, updated);
-        enrichedExistingIds.add(missingImageMatch.id);
+        updatedProductsMap.set(targetToUpdate.id, updated);
+        enrichedExistingIds.add(targetToUpdate.id);
       } else {
-        // Product already exists with an image (or HTML had no image) -> "déjà à jour"
+        // Product already exists with a Marjane image (or HTML had no image / same image) -> "déjà à jour"
         skippedCount++;
       }
       continue;
@@ -1389,6 +1436,7 @@ export function mergeExtractedProductsWithExisting(
   return {
     addedProducts: sortProductsByCategoryAndName(addedProducts),
     updatedProducts: sortProductsByCategoryAndName(Array.from(updatedProductsMap.values())),
+    replacedNonMarjaneIds: Array.from(replacedNonMarjaneIds),
     skippedCount,
   };
 }

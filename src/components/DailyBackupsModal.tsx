@@ -70,9 +70,16 @@ export const DailyBackupsModal: React.FC<DailyBackupsModalProps> = ({ isOpen, on
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const productsRef = useRef(products);
+  const copiedSqlTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     productsRef.current = products;
   }, [products]);
+
+  useEffect(() => {
+    return () => {
+      if (copiedSqlTimerRef.current) clearTimeout(copiedSqlTimerRef.current);
+    };
+  }, []);
 
   const loadBackups = useCallback(async () => {
     setIsLoading(true);
@@ -105,7 +112,8 @@ export const DailyBackupsModal: React.FC<DailyBackupsModalProps> = ({ isOpen, on
       setCopiedSql(true);
       triggerHaptic('success');
       showToast('📋 Script SQL Storage copié ! Collez-le dans Supabase → SQL Editor');
-      setTimeout(() => setCopiedSql(false), 3000);
+      if (copiedSqlTimerRef.current) clearTimeout(copiedSqlTimerRef.current);
+      copiedSqlTimerRef.current = setTimeout(() => setCopiedSql(false), 3000);
     } else {
       showToast('❌ Impossible de copier automatiquement');
     }

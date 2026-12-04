@@ -219,6 +219,19 @@ export const AdminDashboard: React.FC = () => {
   const [failedImgMap, setFailedImgMap] = useState<Record<string, string>>({});
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const inlineDeleteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const bulkDeleteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copiedAlterSqlTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copiedSqlTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (inlineDeleteTimerRef.current) clearTimeout(inlineDeleteTimerRef.current);
+      if (bulkDeleteTimerRef.current) clearTimeout(bulkDeleteTimerRef.current);
+      if (copiedAlterSqlTimerRef.current) clearTimeout(copiedAlterSqlTimerRef.current);
+      if (copiedSqlTimerRef.current) clearTimeout(copiedSqlTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -610,12 +623,14 @@ export const AdminDashboard: React.FC = () => {
     if (!fastDeleteMode && inlineConfirmDeleteId !== product.id) {
       triggerHaptic('light');
       setInlineConfirmDeleteId(product.id);
-      setTimeout(() => {
+      if (inlineDeleteTimerRef.current) clearTimeout(inlineDeleteTimerRef.current);
+      inlineDeleteTimerRef.current = setTimeout(() => {
         setInlineConfirmDeleteId((prev) => (prev === product.id ? null : prev));
       }, 4000);
       return;
     }
 
+    if (inlineDeleteTimerRef.current) clearTimeout(inlineDeleteTimerRef.current);
     setInlineConfirmDeleteId(null);
     triggerHaptic('warning');
     setLastDeletedBatch([product]);
@@ -634,9 +649,11 @@ export const AdminDashboard: React.FC = () => {
     if (!fastDeleteMode && !confirmBulkDelete) {
       triggerHaptic('warning');
       setConfirmBulkDelete(true);
-      setTimeout(() => setConfirmBulkDelete(false), 5000);
+      if (bulkDeleteTimerRef.current) clearTimeout(bulkDeleteTimerRef.current);
+      bulkDeleteTimerRef.current = setTimeout(() => setConfirmBulkDelete(false), 5000);
       return;
     }
+    if (bulkDeleteTimerRef.current) clearTimeout(bulkDeleteTimerRef.current);
 
     const targets = products.filter((p) => selectedProductIds.has(p.id));
     if (targets.length === 0) return;
@@ -875,8 +892,9 @@ export const AdminDashboard: React.FC = () => {
     setExtractedPreview(list);
     setMergeResult(merge);
 
+    const replacedCount = merge.replacedNonMarjaneIds.length;
     showToast(
-      `🔍 ${list.length} détectés : +${merge.addedProducts.length} nouveaux, 📸 ${merge.updatedProducts.length} photos enrichies, ⏭️ ${merge.skippedCount} déjà à jour`
+      `🔍 ${list.length} détectés : +${merge.addedProducts.length} nouveaux, 📸 ${merge.updatedProducts.length} photos${replacedCount > 0 ? ` (dont ${replacedCount} hors Marjane remplacées)` : ''}, ⏭️ ${merge.skippedCount} déjà à jour`
     );
   };
 
@@ -2890,11 +2908,13 @@ ALTER TABLE api.products ADD COLUMN IF NOT EXISTS quantite TEXT DEFAULT 'pièce'
                           if (!fastDeleteMode && inlineConfirmDeleteId !== p.id) {
                             triggerHaptic('warning');
                             setInlineConfirmDeleteId(p.id);
-                            setTimeout(() => {
+                            if (inlineDeleteTimerRef.current) clearTimeout(inlineDeleteTimerRef.current);
+                            inlineDeleteTimerRef.current = setTimeout(() => {
                               setInlineConfirmDeleteId((prev) => (prev === p.id ? null : prev));
                             }, 3500);
                             return;
                           }
+                          if (inlineDeleteTimerRef.current) clearTimeout(inlineDeleteTimerRef.current);
                           setInlineConfirmDeleteId(null);
                           setLastDeletedBatch([p]);
                           await deleteProduct(p.id);
@@ -2990,11 +3010,11 @@ ALTER TABLE api.products ADD COLUMN IF NOT EXISTS quantite TEXT DEFAULT 'pièce'
                   </div>
                   <div className="flex items-start gap-1.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-blue-500 mt-1.5 shrink-0" />
-                    <span><strong>Produit sans image (&apos;sans&apos;) :</strong> Enrichi avec la photo HTML sans doublon + MAJ Supabase.</span>
+                    <span><strong>Sans image ou hors Marjane :</strong> Ancienne image non-Marjane supprimée et remplacée par la photo HTML (MAJ Supabase).</span>
                   </div>
                   <div className="flex items-start gap-1.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-purple-500 mt-1.5 shrink-0" />
-                    <span><strong>Produit déjà avec image :</strong> Conservé tel quel et compté comme &laquo; Déjà à jour &raquo;.</span>
+                    <span><strong>Déjà avec image Marjane :</strong> Conservé tel quel et compté comme &laquo; Déjà à jour &raquo;.</span>
                   </div>
                   <div className="flex items-start gap-1.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-gray-400 mt-1.5 shrink-0" />
@@ -3143,7 +3163,7 @@ ALTER TABLE api.products ADD COLUMN IF NOT EXISTS quantite TEXT DEFAULT 'pièce'
 
                   <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-center">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300 block">
-                      Photos Enrichies
+                      Photos MAJ / Remplacées
                     </span>
                     <span className="text-lg font-black text-blue-900 dark:text-blue-200 tabular-nums">
                       🔄 {mergeResult.updatedProducts.length}
@@ -3308,9 +3328,15 @@ ALTER TABLE api.products ADD COLUMN IF NOT EXISTS quantite TEXT DEFAULT 'pièce'
                               {p.quantite || extractPureUnit(p.name)}
                             </td>
                             <td className="p-2 text-center whitespace-nowrap">
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-blue-100 text-blue-800 border border-blue-300">
-                                📸 Photo enrichie
-                              </span>
+                              {mergeResult.replacedNonMarjaneIds.includes(p.id) ? (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-900 border border-amber-300">
+                                  🔄 Hors Marjane remplacée
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-blue-100 text-blue-800 border border-blue-300">
+                                  📸 Photo enrichie
+                                </span>
+                              )}
                             </td>
                           </tr>
                         ))}
@@ -3483,7 +3509,8 @@ ALTER TABLE api.products ADD COLUMN IF NOT EXISTS quantite TEXT DEFAULT 'pièce'
                       const ok = await copyTextToClipboard(alterTableSql);
                       if (ok) {
                         setCopiedAlterSql(true);
-                        setTimeout(() => setCopiedAlterSql(false), 2000);
+                        if (copiedAlterSqlTimerRef.current) clearTimeout(copiedAlterSqlTimerRef.current);
+                        copiedAlterSqlTimerRef.current = setTimeout(() => setCopiedAlterSql(false), 2000);
                       }
                     }}
                     className="px-3 py-1 bg-[#0759A4] hover:bg-blue-700 text-white text-xs font-bold rounded-lg transition shrink-0 cursor-pointer"
@@ -3508,7 +3535,8 @@ ALTER TABLE api.products ADD COLUMN IF NOT EXISTS quantite TEXT DEFAULT 'pièce'
                       setCopiedSql(true);
                       triggerHaptic('success');
                       showToast('📋 Script SQL copié dans le presse-papier !');
-                      setTimeout(() => setCopiedSql(false), 2500);
+                      if (copiedSqlTimerRef.current) clearTimeout(copiedSqlTimerRef.current);
+                      copiedSqlTimerRef.current = setTimeout(() => setCopiedSql(false), 2500);
                     } else {
                       showToast('❌ Impossible de copier automatiquement');
                     }

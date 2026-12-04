@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   ArrowLeft,
   Lightbulb,
@@ -179,6 +179,15 @@ export const AstucesScreen: React.FC<AstucesScreenProps> = () => {
 
   const coverFileInputRef = useRef<HTMLInputElement>(null);
   const heroBgFileInputRef = useRef<HTMLInputElement>(null);
+  const deleteConfirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copiedSqlTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (deleteConfirmTimerRef.current) clearTimeout(deleteConfirmTimerRef.current);
+      if (copiedSqlTimerRef.current) clearTimeout(copiedSqlTimerRef.current);
+    };
+  }, []);
 
   const customCategories: CustomTipCategory[] = useMemo(() => {
     const src = isEditingPage
@@ -504,11 +513,13 @@ export const AstucesScreen: React.FC<AstucesScreenProps> = () => {
     e?.stopPropagation();
     if (confirmDeleteId !== tipId) {
       setConfirmDeleteId(tipId);
-      setTimeout(() => {
+      if (deleteConfirmTimerRef.current) clearTimeout(deleteConfirmTimerRef.current);
+      deleteConfirmTimerRef.current = setTimeout(() => {
         setConfirmDeleteId((prev) => (prev === tipId ? null : prev));
       }, 3500);
       return;
     }
+    if (deleteConfirmTimerRef.current) clearTimeout(deleteConfirmTimerRef.current);
     setConfirmDeleteId(null);
     const res = await deleteTip(tipId);
     if (res.success && readingTipId === tipId) {
@@ -2439,7 +2450,8 @@ export const AstucesScreen: React.FC<AstucesScreenProps> = () => {
                       setCopiedAstucesSql(true);
                       triggerHaptic('success');
                       showToast('📋 Script SQL table "astuces" copié !');
-                      setTimeout(() => setCopiedAstucesSql(false), 2500);
+                      if (copiedSqlTimerRef.current) clearTimeout(copiedSqlTimerRef.current);
+                      copiedSqlTimerRef.current = setTimeout(() => setCopiedAstucesSql(false), 2500);
                     } else {
                       showToast('❌ Impossible de copier automatiquement');
                     }

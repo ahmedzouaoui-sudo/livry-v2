@@ -149,6 +149,12 @@ function getFallbackClient() {
   return activeSchema === 'api' ? supabasePublic : supabaseApi;
 }
 
+export interface AdminAuthAvailability {
+  configured: boolean;
+  cloudReachable: boolean;
+  error?: string;
+}
+
 /**
  * Syncs Admin passcode hash config from Supabase so changing the Data password
  * takes effect across devices without hardcoding secrets in client code.
@@ -179,6 +185,67 @@ export async function syncAdminAuthConfigFromCloud(): Promise<AdminAuthConfig | 
   }
 
   return local;
+}
+
+/**
+ * Checks whether an Admin password is configured and whether Supabase was actually
+ * reachable when no local configuration exists, preventing offline/flaky networks
+ * from triggering first-run setup mode.
+ */
+export async function checkAdminAuthAvailability(): Promise<AdminAuthAvailability> {
+  const local = getLocalAuthConfig();
+  if (local && local.hashHex && local.saltHex) {
+    // Opportunistically refresh from cloud in background-safe manner if online
+    const synced = await syncAdminAuthConfigFromCloud();
+    return {
+      configured: Boolean(synced?.hashHex && synced?.saltHex),
+      cloudReachable: true,
+    };
+  }
+
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return {
+      configured: false,
+      cloudReachable: false,
+      error: 'Connexion Internet requise pour vérifier la configuration de sécurité.',
+    };
+  }
+
+  let cloudReachable = false;
+  let lastError: string | undefined;
+
+  for (const client of [getClient(), getFallbackClient()]) {
+    try {
+      const { data, error } = await client
+        .from('tips')
+        .select('content')
+        .eq('id', ADMIN_AUTH_CLOUD_ID)
+        .maybeSingle();
+
+      if (!error) {
+        cloudReachable = true;
+        if (data?.content) {
+          const remote = JSON.parse(data.content) as AdminAuthConfig;
+          if (remote?.saltHex && remote?.hashHex) {
+            saveLocalAuthConfig(remote);
+            return { configured: true, cloudReachable: true };
+          }
+        }
+        // Clean empty response means table is reachable and no admin config exists yet
+        return { configured: false, cloudReachable: true };
+      } else {
+        lastError = error.message;
+      }
+    } catch (err: any) {
+      lastError = err?.message || 'Erreur réseau';
+    }
+  }
+
+  return {
+    configured: false,
+    cloudReachable,
+    error: lastError || 'Impossible de joindre le serveur de sécurité Supabase.',
+  };
 }
 
 async function pushAuthConfigToCloud(cfg: AdminAuthConfig): Promise<void> {
@@ -337,11 +404,19 @@ export async function setupInitialAdminPassword(newPassword: string): Promise<{
     };
   }
 
-  const existing = await syncAdminAuthConfigFromCloud();
-  if (existing) {
+  const availability = await checkAdminAuthAvailability();
+  if (availability.configured) {
     return {
       success: false,
       error: 'Un mot de passe Administrateur existe déjà. Veuillez le saisir.',
+    };
+  }
+  if (!availability.cloudReachable) {
+    return {
+      success: false,
+      error:
+        availability.error ||
+        'Connexion Internet requise pour vérifier qu’aucun mot de passe Administrateur n’existe déjà.',
     };
   }
 

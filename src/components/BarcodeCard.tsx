@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { ThumbsUp, ThumbsDown, CheckCircle2, AlertTriangle, ShieldCheck, Copy, Check, ScanLine } from 'lucide-react';
 import { BarcodeVariant } from '../types';
 import { BarcodeRenderer } from './BarcodeRenderer';
@@ -14,6 +14,21 @@ interface BarcodeCardProps {
 export const BarcodeCard: React.FC<BarcodeCardProps> = ({ variant, onCopySuccess }) => {
   const { voteBarcode } = useApp();
   const [pillCopied, setPillCopied] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    setPillCopied(false);
+    if (copyTimerRef.current) {
+      clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+  }, [variant.code]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   const likes = variant.likes || 0;
   const dislikes = variant.dislikes || 0;
@@ -32,7 +47,8 @@ export const BarcodeCard: React.FC<BarcodeCardProps> = ({ variant, onCopySuccess
     if (ok) {
       setPillCopied(true);
       onCopySuccess?.(variant.code);
-      setTimeout(() => setPillCopied(false), 1800);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setPillCopied(false), 1800);
     }
   };
 

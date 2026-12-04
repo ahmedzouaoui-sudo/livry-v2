@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { WifiOff, RefreshCw, AlertTriangle } from 'lucide-react';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { triggerHaptic } from '../utils/haptics';
@@ -6,13 +6,21 @@ import { triggerHaptic } from '../utils/haptics';
 export const OfflineIndicator: React.FC = () => {
   const isOnline = useOnlineStatus();
   const [isRetrying, setIsRetrying] = useState(false);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+    };
+  }, []);
 
   if (isOnline) return null;
 
   const handleRetry = () => {
     triggerHaptic('medium');
     setIsRetrying(true);
-    setTimeout(() => {
+    if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+    retryTimerRef.current = setTimeout(() => {
       setIsRetrying(false);
       if (navigator.onLine) {
         window.location.reload();

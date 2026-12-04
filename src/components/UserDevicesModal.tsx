@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   X,
   Smartphone,
@@ -41,6 +41,17 @@ export const UserDevicesModal: React.FC<UserDevicesModalProps> = ({ isOpen, onCl
   const [copiedSql, setCopiedSql] = useState(false);
   const [copiedSetupSql, setCopiedSetupSql] = useState(false);
   const [showSqlGuide, setShowSqlGuide] = useState(false);
+  const copiedIpTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copiedSetupSqlTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copiedSqlTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copiedIpTimerRef.current) clearTimeout(copiedIpTimerRef.current);
+      if (copiedSetupSqlTimerRef.current) clearTimeout(copiedSetupSqlTimerRef.current);
+      if (copiedSqlTimerRef.current) clearTimeout(copiedSqlTimerRef.current);
+    };
+  }, []);
 
   // Auto-refresh every 5 seconds while modal is open (combined with instant Supabase Realtime Presence)
   useEffect(() => {
@@ -66,7 +77,8 @@ export const UserDevicesModal: React.FC<UserDevicesModalProps> = ({ isOpen, onCl
     if (ok) {
       setCopiedIp(ip);
       showToast(`Adresse IP ${ip} copiée !`);
-      setTimeout(() => setCopiedIp(null), 2000);
+      if (copiedIpTimerRef.current) clearTimeout(copiedIpTimerRef.current);
+      copiedIpTimerRef.current = setTimeout(() => setCopiedIp(null), 2000);
     } else {
       showToast('❌ Impossible de copier automatiquement');
     }
@@ -449,7 +461,8 @@ ORDER BY last_active_at DESC;`;
                   if (ok) {
                     setCopiedSetupSql(true);
                     showToast('✅ Script SQL de création copié ! Collez-le dans Supabase SQL Editor.');
-                    setTimeout(() => setCopiedSetupSql(false), 2000);
+                    if (copiedSetupSqlTimerRef.current) clearTimeout(copiedSetupSqlTimerRef.current);
+                    copiedSetupSqlTimerRef.current = setTimeout(() => setCopiedSetupSql(false), 2000);
                   }
                 }}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition active:scale-95 cursor-pointer shadow-xs"
@@ -474,7 +487,8 @@ ORDER BY last_active_at DESC;`;
                         const ok = await copyTextToClipboard(USER_DEVICES_SETUP_SQL);
                         if (ok) {
                           setCopiedSetupSql(true);
-                          setTimeout(() => setCopiedSetupSql(false), 2000);
+                          if (copiedSetupSqlTimerRef.current) clearTimeout(copiedSetupSqlTimerRef.current);
+                          copiedSetupSqlTimerRef.current = setTimeout(() => setCopiedSetupSql(false), 2000);
                         }
                       }}
                       className="flex items-center gap-1 text-[11px] text-emerald-400 hover:text-emerald-300 cursor-pointer font-sans"
@@ -501,7 +515,8 @@ ORDER BY last_active_at DESC;`;
                         const ok = await copyTextToClipboard(sqlQueryExample);
                         if (ok) {
                           setCopiedSql(true);
-                          setTimeout(() => setCopiedSql(false), 2000);
+                          if (copiedSqlTimerRef.current) clearTimeout(copiedSqlTimerRef.current);
+                          copiedSqlTimerRef.current = setTimeout(() => setCopiedSql(false), 2000);
                         }
                       }}
                       className="flex items-center gap-1 text-[11px] text-blue-400 hover:text-blue-300 cursor-pointer font-sans"

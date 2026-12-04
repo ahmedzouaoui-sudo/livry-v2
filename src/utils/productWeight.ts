@@ -19,23 +19,23 @@ export interface ProductUnitInfo {
 export function extractProductUnitInfo(productName: string): ProductUnitInfo {
   const name = productName.toLowerCase();
 
-  // Check for grams: e.g. "100g", "250g", "500g", "25g", "110g"
-  const gramMatch = name.match(/(\d+)\s*g\b/);
+  // Check for grams: e.g. "100g", "250g", "500g", "2.5g", "0,5 g"
+  const gramMatch = name.match(/(?:^|[^\d.,])(\d+(?:[.,]\d+)?)\s*g\b/);
   if (gramMatch) {
-    const val = parseInt(gramMatch[1], 10);
+    const val = parseFloat(gramMatch[1].replace(',', '.'));
     if (val > 0) {
       return {
         type: 'weight',
         baseValue: val,
         unit: 'g',
-        label: `${val}g`,
+        label: `${gramMatch[1].replace('.', ',')}g`,
       };
     }
   }
 
   // Check for kilograms: e.g. "1,25kg", "1.5kg", "1kg", "2kg", "3,5kg", "8kg"
-  const kgMatch = name.match(/(\d+(?:[.,]\d+)?)\s*k?g\b/);
-  if (kgMatch && name.includes('kg')) {
+  const kgMatch = name.match(/(?:^|[^\d.,])(\d+(?:[.,]\d+)?)\s*kg\b/);
+  if (kgMatch) {
     const rawVal = parseFloat(kgMatch[1].replace(',', '.'));
     const grams = Math.round(rawVal * 1000);
     if (grams > 0) {
@@ -102,7 +102,7 @@ export function extractPureUnit(nameOrUnitRaw: string | undefined): 'kg' | 'g' |
 
   // Detect kg / kilo / au kg in title (e.g., "Banane 1kg", "Tomate au kilo", "Pommes au kg", "1,5 kilo")
   if (
-    /\b\d*(?:[.,]\d+)?\s*(?:kg|kilo|kilos|kilogramme|kilogrammes)\b/i.test(clean) ||
+    /(?:^|[^\d.,])\d*(?:[.,]\d+)?\s*(?:kg|kilo|kilos|kilogramme|kilogrammes)\b/i.test(clean) ||
     clean.includes('/kg') ||
     clean.includes('/ kg') ||
     clean.includes('au kg') ||
@@ -113,9 +113,9 @@ export function extractPureUnit(nameOrUnitRaw: string | undefined): 'kg' | 'g' |
     return 'kg';
   }
 
-  // Detect grams / gramme in title (e.g., "Fromage 200g", "Pâte 500 g", "Epices 100 grammes")
+  // Detect grams / gramme in title (e.g., "Fromage 200g", "Safran 2.5g", "Pâte 500 g", "Epices 100 grammes")
   if (
-    /\b\d+\s*(?:g|gr|gramme|grammes)\b/i.test(clean) ||
+    /(?:^|[^\d.,])\d+(?:[.,]\d+)?\s*(?:g|gr|gramme|grammes)\b/i.test(clean) ||
     /\b(?:gramme|grammes)\b/i.test(clean)
   ) {
     return 'g';

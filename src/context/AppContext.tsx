@@ -681,9 +681,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const lastAutoRecoveryAtRef = useRef(0);
   const intentionalClearUntilRef = useRef(0);
 
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
-    setTimeout(() => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => {
       setToastMessage((prev) => (prev === msg ? null : prev));
     }, 3500);
   }, []);
@@ -1054,15 +1063,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                   return;
                 }
 
-                const [freshTips, freshGuide] = await Promise.all([
-                  fetchTipsFromSupabase(),
-                  fetchGuideConfigFromCloud().catch(() => null),
-                ]);
+                // Skip internal storage sentinel rows in `tips` table that are not user tips
+                if (
+                  rowCategory === 'daily_catalog_backup' ||
+                  rowCategory === 'app_security_config' ||
+                  rowCategory === 'app_activity_log_batch'
+                ) {
+                  return;
+                }
+
+                if (rowCategory === 'app_guide_config') {
+                  const freshGuide = await fetchGuideConfigFromCloud().catch(() => null);
+                  if (freshGuide && isMounted) {
+                    setGuideConfig(freshGuide);
+                  }
+                  return;
+                }
+
+                const freshTips = await fetchTipsFromSupabase();
                 if (freshTips.success && freshTips.tips.length > 0 && isMounted) {
                   setTips(freshTips.tips);
-                }
-                if (freshGuide && isMounted) {
-                  setGuideConfig(freshGuide);
                 }
               }
             )
@@ -1329,6 +1349,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const addProduct = useCallback(
     async (newProduct: Omit<Product, 'id'>) => {
+      if (!requireAdmin('addProduct')) return;
       const maxId = productsRef.current.reduce((max, p) => Math.max(max, p.id), 0);
       const sanitizedImg = newProduct.imageUrl ? sanitizeImageUrl(newProduct.imageUrl) : undefined;
       const productWithId: Product = {
@@ -1366,7 +1387,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         details: `Nouveau produit ajouté (Code: ${productWithId.code}, Rayon: ${productWithId.department}, Unité: ${productWithId.quantite || 'pièce'}).`,
       }).catch(() => {});
     },
-    [showToast]
+    [requireAdmin, showToast]
   );
 
   const applyExtractedProductsBatch = useCallback(
@@ -1669,7 +1690,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (tipsRef.current.length > 0) {
           await seedTipsToSupabase(tipsRef.current).catch(() => {});
         }
-        await saveGuideConfigToCloud(guideConfig).catch(() => {});
+        await saveGuideConfigToCloud(guideConfigRef.current).catch(() => {});
         setSyncStatus('synced');
         checkSupabaseHealth().then(setSupabaseHealth).catch(() => {});
         logAppEvent({
@@ -1689,7 +1710,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setSyncStatus('error');
       showToast(`Erreur : ${err.message}`);
     }
-  }, [guideConfig, requireAdmin, showToast]);
+  }, [requireAdmin, showToast]);
 
   const seedTips = useCallback(async () => {
     if (!requireAdmin('seedTips')) return;

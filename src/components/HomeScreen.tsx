@@ -308,7 +308,7 @@ export const HomeScreen: React.FC = () => {
       {/* SEARCHING STATE : LISTE DES RÉSULTATS (Visible dès qu'on tape un mot)     */}
       {/* ========================================================================= */}
       {isSearching && (
-        <div className="flex-1 w-full max-w-[560px] mx-auto flex flex-col mb-4 overflow-y-auto">
+        <div className="flex-1 w-full max-w-[560px] mx-auto flex flex-col mb-4">
           <div className="flex items-center justify-between gap-2 px-1.5 mb-2.5">
             <span className="text-[11px] font-bold text-gray-500 tabular-nums whitespace-nowrap">
               {filteredProducts.length} résultat{filteredProducts.length > 1 ? 's' : ''}

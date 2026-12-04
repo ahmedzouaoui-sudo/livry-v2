@@ -68,6 +68,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [confirmDeleteInline, setConfirmDeleteInline] = useState(false);
   const deleteTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const shareTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const unitInfo = useMemo(() => extractProductUnitInfo(product.name), [product.name]);
   const [multiplier, setMultiplier] = useState<number>(initialQuantity || 1);
@@ -88,6 +89,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     return () => {
       document.body.style.overflow = originalOverflow;
       if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
+      if (shareTimerRef.current) clearTimeout(shareTimerRef.current);
     };
   }, []);
 
@@ -160,7 +162,8 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     if (ok) {
       setCopiedShare(true);
       showToast('Infos produit copiées dans le presse-papier !');
-      setTimeout(() => setCopiedShare(false), 2000);
+      if (shareTimerRef.current) clearTimeout(shareTimerRef.current);
+      shareTimerRef.current = setTimeout(() => setCopiedShare(false), 2000);
     }
   };
 

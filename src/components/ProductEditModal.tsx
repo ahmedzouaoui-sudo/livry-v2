@@ -72,6 +72,17 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
     }
   }, [product, isOpen, noCodeSettings]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isSaving && !isDeleting) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, isSaving, isDeleting, onClose]);
+
   if (!isOpen) return null;
 
   const handleSave = async (e?: React.FormEvent) => {
